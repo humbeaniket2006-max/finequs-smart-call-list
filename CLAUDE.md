@@ -48,7 +48,7 @@ Testing is authorised ONLY against:
 Do not scan or probe Supabase, Google, Render infrastructure or any other host. No load or DoS testing against the deployed app (free tier). Follow docs/SECURITY_TEST_PLAN.md.
 
 ## Status
-- [x] Scaffold, PIN auth, session cookie, security headers, smoke + security tests
+- [x] PIN auth, session cookie, security headers, smoke + security tests
 - [ ] DB models + seed (32 leads, dates relative to now)
 - [ ] Leads list API + UI
 - [ ] Log call API + UI (localStorage draft until server confirms)

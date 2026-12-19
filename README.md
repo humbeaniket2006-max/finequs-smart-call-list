@@ -1,8 +1,19 @@
 # Smart Call List (Finequs Internship Challenge)
 
-A single-screen call list for one telecaller: see today's leads, log calls, get Gemini suggestions you can edit, and see who to call next.
+**Status:** Working. All four core features built and tested.
 
-Status: scaffold with PIN auth and tests. Features in progress. See CLAUDE.md for the checklist.
+**Live demo:** https://finequs-call-list.onrender.com
+
+PIN shared privately. Free hosting: the first load can take up to a minute.
+
+## The problem
+A telecaller works through people who asked about a loan. Calls go unanswered, notes get scattered and promised call-backs are missed.
+
+I built one screen that:
+- shows who to call next, with the reason for each lead
+- logs each call and keeps the notes, even if the connection or the AI fails
+- asks Gemini for a short suggestion, which the caller reviews and edits
+- keeps people who opted out or said no out of the call queue
 
 ## Screenshots
 All leads are fictional.
@@ -27,7 +38,102 @@ All leads are fictional.
 
 <img src="docs/screenshots/mobile.png" alt="Call-next queue on a 390px wide screen" width="280">
 
+## Note for reviewers
+
+### Architecture
+```mermaid
+flowchart LR
+    B["Browser<br/>plain HTML, CSS, JS"] -->|"JSON + session cookie"| F
+    subgraph R["Render (free tier)"]
+        F["FastAPI<br/>auth, leads, calls, AI, queue"] --> K["ranking.py<br/>pure function"]
+    end
+    F -->|SQLAlchemy| D[("Supabase Postgres")]
+    F -->|"notes + today's date"| G["Gemini"]
+```
+
+- One FastAPI service serves both the page and the API. There is no build step.
+- Only the server talks to Postgres and Gemini, so the browser never holds a key.
+- Ranking has no database access and takes the time as an input, so I can test it with fixed dates.
+
+### Ranking
+The first matching tier wins. "Today" is the calendar day in India.
+
+| Tier | Who | Order inside the tier |
+|---|---|---|
+| 1 | Call-back overdue | Most overdue first |
+| 2 | Call-back due later today | Earliest first |
+| 3 | Hot, no follow-up | Tie-breaks |
+| 4 | New, never contacted | Oldest lead first |
+| 5 | Warm, no follow-up | Tie-breaks |
+| 6 | Last call unanswered, under 3 attempts | Tie-breaks |
+| 7 | Cold, or no next step | Tie-breaks |
+| 8 | Cooling down: tried in the last 2 hours | Tie-breaks |
+
+- **Why this order:** a missed promise damages trust most. New leads come before warm ones because I expect a fast first call to matter more.
+- **Cooldown:** it stops one lead blocking the top. It ends early if the last call set a follow-up that is now due.
+- **Excluded, with a reason:** opted out, not interested, scheduled after today, or 3 or more attempts with the last unanswered, no interest and no follow-up.
+- **Tie-breaks:** fewer attempts, older last contact, higher loan amount, lower id. The id is unique, so the order is always the same.
+
+### AI integration
+- AI runs only when the caller asks. Gemini gets the notes and today's date, not the lead's name, phone or loan amount.
+- It must return JSON, which I validate with Pydantic. The prompt says to use null for anything the notes do not support.
+- Dates in the past or more than 60 days away become null. Notes under 5 words skip the AI.
+- Notes sit inside random markers and the prompt treats them as data. If an injected instruction still got through, it could only change four fields that the caller reviews.
+- The suggestion is stored on the call, so asking again does not call Gemini again.
+
+### Failure handling
+- **Notes first:** the call is saved before any AI request, so an AI failure cannot lose it.
+- **Drafts:** every edit to the call form is kept in localStorage until the server confirms the save.
+- **Safe retries:** each draft has a `client_request_id` with a unique index, so a retry does not log the call twice.
+- **AI errors:** a 429 is retried once after 2 seconds. Failures come back as `timeout`, `rate_limited`, `invalid_output` or `provider_error`, and the caller can fill in the review by hand.
+- **Demo modes:** `AI_MODE=mock` gives labelled keyword-based answers. `AI_MODE=fail` always fails.
+
+### Security
+- The PIN is checked on the server. The session is a signed, HttpOnly cookie, and Secure in production.
+- Login allows 5 failures per IP and 30 in total within 5 minutes.
+- Supabase's public API roles have no access: Row Level Security has no policies and grants are revoked.
+- A Content Security Policy blocks inline scripts, and notes are always shown as plain text.
+- Secrets live only in environment variables.
+
+### Decisions and trade-offs
+- **No answer keeps a promised call-back.** It stays due until the lead is reached or rescheduled.
+- **Answered never downgrades a lead.** Interested and not interested stay as they are.
+- **Call back revives a not-interested lead,** because they agreed to another call.
+- **Opted-out leads cannot be logged.** The API refuses the call.
+- **A review keeps a time already promised for that day.** Otherwise 10:00 IST, or in about an hour if that has passed.
+- **Shared PIN, not SSO.** It fits one caller, but does not record who made a call.
+- **Logout does not revoke the session.** A copied cookie works for up to 12 hours.
+- **The global login cap can lock everyone out** for up to 5 minutes. That is the cost of stopping PIN guessing from many IPs. The limits are held in memory, so they reset on restart and assume one server.
+
+### Optional improvement: AI correction history
+Every call keeps what the AI suggested and what the caller saved, and the history shows where they differ. I chose this because a suggestion is only useful if you can see how often it is wrong. The corrections could later be used to improve the prompt.
+
+### AI tools used
+- **Claude (chat):** planning, breaking down the brief and writing prompts.
+- **Claude Code:** implementation, tests, the security audit and fixes.
+- **Gemini (`gemini-3.5-flash-lite`):** the suggestion feature inside the app.
+
+I reviewed every change, made the product decisions and can explain the code.
+
+### Testing
+- **163 automated tests:** 45 security, 18 ranking and 100 smoke. One security test finds every `/api` route and fails if a non-public one works without a session.
+- **`scripts/smoke_live.py`:** 11 of 11 checks passed on a local server using the real database.
+- **Demo checklist:** all items passed in a scripted Chromium run against Supabase, including an AI failure and a server killed during a save. The retry left exactly one call.
+
+### Known limitations
+- Seed dates are set when the script runs, so "due today" goes stale until I seed again.
+- The page does not update by itself, and drafts stay in the browser where they were typed.
+
+### What I would improve next
+- Accounts with SSO, so each call records who made it
+- Click-to-call telephony, with a DND and consent registry check before each call
+- Ranking weights tuned from conversion data
+- A shared rate limit store (Redis) and sessions that can be revoked
+- Browser tests in CI
+
 ## Run locally
+You need Python 3.11+ and a Supabase project.
+
 ```bash
 python -m venv .venv
 source .venv/bin/activate        # Windows: .venv\Scripts\activate
@@ -38,12 +144,6 @@ python -m scripts.seed           # WARNING: wipes leads and call logs, then adds
 uvicorn app.main:app --reload
 ```
 Open http://127.0.0.1:8000 and enter the PIN.
-
-## Tests
-```bash
-pytest -q                        # smoke + security
-BASE_URL=http://127.0.0.1:8000 APP_PIN=xxxx python scripts/smoke_live.py
-```
 
 ## Environment variables
 | Name | Purpose |
@@ -60,45 +160,17 @@ BASE_URL=http://127.0.0.1:8000 APP_PIN=xxxx python scripts/smoke_live.py
 The app runs on Render's free tier from `render.yaml`.
 
 1. In Render: **New > Blueprint**, then pick this repo.
-2. Fill in `APP_PIN` (8+ characters), `DATABASE_URL` and `GEMINI_API_KEY`. Render generates `SESSION_SECRET` itself (44 characters, above the 32 the app needs).
+2. Fill in `APP_PIN`, `DATABASE_URL` and `GEMINI_API_KEY`. Render generates `SESSION_SECRET`.
 3. Deploy. Later pushes to `main` deploy automatically.
 
-- **First load can take about a minute.** The free tier sleeps after 15 minutes without traffic.
-- **Before a demo,** run `python -m scripts.seed` locally, with the same `DATABASE_URL`, so "overdue" and "due today" are current. This wipes all leads and call logs first.
+Before a demo, run `python -m scripts.seed` locally with the same `DATABASE_URL`. This wipes all leads and call logs first.
 
-## Security
-- Row Level Security is on for `leads` and `call_logs` with no policies, and all access is revoked from Supabase's `anon` and `authenticated` roles, so Supabase's public API key cannot read or change the data.
+**Keep-alive:** the free tier sleeps after 15 minutes without traffic, so `.github/workflows/keep-alive.yml` calls `/api/health` every 10 minutes. GitHub's schedule is best effort and can run several minutes late, so the app may still sleep sometimes. I will disable it after the review period.
 
-## Ranking
-`GET /api/queue` sorts leads by tier. The first matching rule wins, and every item says why it is there. The rules are in `app/ranking.py`. "Today" is the calendar day in India.
-
-| Tier | Who | Order inside the tier |
-|---|---|---|
-| 1 | Call-back overdue | Most overdue first |
-| 2 | Call-back due later today | Earliest first |
-| 3 | Hot, no follow-up set | Tie-breaks |
-| 4 | New, never contacted | Oldest lead first |
-| 5 | Warm, no follow-up set | Tie-breaks |
-| 6 | Last call not answered, fewer than 3 attempts | Tie-breaks |
-| 7 | Cold, or contacted with no next step | Tie-breaks |
-| 8 | Cooling down | Tie-breaks |
-
-- **Cooldown:** a lead tried in the last 2 hours moves to tier 8, whatever its tier was, then returns to its place. If the last call set a follow-up sooner than that, the cooldown ends when the follow-up is due, so "call me in 30 minutes" is not missed.
-- **Excluded, with a reason:** opted out, not interested, follow-up scheduled after today, or 3 or more attempts with the last one unanswered, no interest recorded and no follow-up set. A promised call-back is never dropped for being unanswered.
-- **Tie-breaks, in order:** fewer attempts, older last contact (never contacted first), higher loan amount, lower id. The id is unique, so the order never changes between refreshes.
-- **Why this order:** overdue promises come first because a missed call-back damages trust most. New leads come before warm ones because a fast response drives conversion. The cooldown stops one lead from blocking the top.
-
-## Decisions
-- **No answer keeps a promised call-back.** It stays due until someone reaches the lead or sets a new time.
-- **Answered never downgrades a lead.** Interested and not interested stay as they are.
-- **Call back revives a not-interested lead,** because they agreed to another call.
-- **Opted-out leads cannot be logged.** The API refuses the call.
-- **A review keeps a time already promised for that day.** Otherwise the follow-up is 10:00 IST, or about an hour from now if 10:00 has passed.
-
-## Known limitations
-- **Logout does not revoke the session on the server.** Sessions are signed cookies with no server-side record. Logging out clears the cookie in that browser, but a copied cookie keeps working until it expires (12 hours). Changing SESSION_SECRET ends all sessions at once.
-- **Failed logins can lock everyone out for a few minutes.** Login stops after 5 failed attempts per IP, or 30 across all IPs, within 5 minutes. The global cap stops someone guessing the PIN from many IPs. The trade-off is that an attacker can use it to block new logins, including with the correct PIN. Existing sessions keep working.
-- **Login limits are held in memory.** They reset when the app restarts and assume a single instance.
-
-## Note for reviewers
-To be written: ranking logic, architecture diagram, AI integration and failure handling, trade-offs, AI tools used, known limitations, next steps.
+## Tests
+```bash
+pytest -q                        # no database or network needed
+ruff check .
+bandit -r app -q
+BASE_URL=http://127.0.0.1:8000 APP_PIN=xxxx python scripts/smoke_live.py   # needs a running server
+```

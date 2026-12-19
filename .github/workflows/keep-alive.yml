@@ -1,0 +1,21 @@
+# Pings the public health check so the free Render instance stays awake during review.
+# Uses no secrets. Disable it after the review period.
+name: Keep alive
+
+on:
+  schedule:
+    - cron: "*/10 * * * *" # best effort: GitHub can start scheduled runs late
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Call the health check
+        env:
+          URL: ${{ vars.RENDER_URL || 'https://finequs-call-list.onrender.com' }}
+        run: curl -fsS --retry 3 --retry-delay 10 --max-time 90 "${URL}/api/health"

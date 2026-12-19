@@ -8,6 +8,11 @@ const STATUSES = { new: "New", contacted: "Contacted", call_back: "Call back", i
 const SOURCES = { website: "Website", facebook_ad: "Facebook ad", referral: "Referral", partner_dsa: "Partner DSA", walk_in: "Walk-in" };
 const INTERESTS = { hot: "Hot", warm: "Warm", cold: "Cold" };
 const TIERS = { 1: "Overdue", 2: "Due today", 3: "Hot", 4: "New", 5: "Warm", 6: "Retry", 7: "Cold or no next step", 8: "Cooling down" };
+const TIER_COLOURS = { 1: "red", 2: "amber", 3: "orange", 4: "violet", 5: "yellow", 6: "teal", 7: "slate", 8: "grey" };
+const STATUS_COLOURS = { new: "violet", contacted: "blue", call_back: "amber", interested: "green", not_interested: "red" };
+const INTEREST_COLOURS = { hot: "orange", warm: "yellow", cold: "slate" };
+const OUTCOME_COLOURS = { answered: "green", no_answer: "grey", call_back: "amber", not_interested: "red" };
+const AVATAR_COLOURS = ["blue", "violet", "teal", "orange", "pink", "green"];
 const OVERDUE = 1;
 const DUE_TODAY = 2;
 const COOLING_DOWN = 8;
@@ -17,6 +22,8 @@ let allLeads = [];
 let queueItems = [];
 let excludedItems = [];
 let queueLoaded = false;
+let refreshNumber = 0; // goes up with every refresh, so a slow, older answer cannot replace a newer one
+let justSaved = null; // { id, outcome } of the last saved call, so its row can flash once
 let sort = { column: "rank", descending: false };
 
 // ---------- server ----------
@@ -53,20 +60,79 @@ function el(tag, className, text, ...children) {
   return node;
 }
 
+// An icon from icons.svg. It is hidden from screen readers, so there is always text beside it.
+function icon(name) {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  const use = document.createElementNS("http://www.w3.org/2000/svg", "use");
+  svg.setAttribute("class", "icon");
+  svg.setAttribute("aria-hidden", "true");
+  use.setAttribute("href", `/static/icons.svg#${name}`);
+  svg.append(use);
+  return svg;
+}
+
+function chip(text, colour) {
+  return el("span", `chip ${colour}`, text);
+}
+
+// A circle with initials. The colour depends on the lead id, so a person always has the same one.
+function avatar(lead, size = "") {
+  const initials = lead.name.split(" ").map((word) => word[0]).slice(0, 2).join("");
+  const node = el("span", `avatar ${size} ${AVATAR_COLOURS[lead.id % AVATAR_COLOURS.length]}`, initials);
+  node.setAttribute("aria-hidden", "true");
+  return node;
+}
+
 // Shows a short message that goes away by itself. Only for good news: errors stay next to the action.
 function showToast(text) {
-  const toast = el("p", "toast", text);
+  const toast = el("p", "toast", null, icon("check"), el("span", "", text));
   $("toasts").append(toast);
   setTimeout(() => toast.classList.add("leaving"), 4000); // fades out in CSS
   setTimeout(() => toast.remove(), 4200);
 }
 
+// ---------- button states ----------
+
+// Changes a button's text but keeps its icon.
+function setLabel(button, text) {
+  const label = button.querySelector(".label");
+  button.dataset.label ||= label.textContent; // the normal text, remembered the first time
+  label.textContent = text;
+}
+
 // Disables a button and shows what it is doing. Call with no text to put it back.
 function setBusy(button, text) {
-  button.dataset.label ||= button.textContent; // the normal label, remembered the first time
-  button.textContent = text || button.dataset.label;
-  button.classList.toggle("busy", Boolean(text)); // adds the spinner
+  setLabel(button, text || button.dataset.label || button.querySelector(".label").textContent);
+  button.classList.toggle("busy", Boolean(text)); // swaps the icon for a spinner
   button.disabled = Boolean(text);
+}
+
+// ---------- motion ----------
+// Everything that moves from JavaScript goes through here, so "reduce motion" turns all of it off.
+
+function reducedMotion() {
+  return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+}
+
+function animate(node, frames, options = {}) {
+  if (!reducedMotion()) node.animate(frames, { duration: 200, easing: "ease-out", fill: "backwards", ...options });
+}
+
+// Counts a number up or down to its new value.
+function countTo(node, value) {
+  const from = Number(node.textContent);
+  if (from === value) return;
+  if (reducedMotion() || document.hidden) {
+    node.textContent = value;
+    return;
+  }
+  const start = performance.now();
+  const step = (now) => {
+    const done = Math.min(Math.max((now - start) / 300, 0), 1);
+    node.textContent = Math.round(from + (value - from) * done);
+    if (done < 1) requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
 }
 
 // ---------- formatting (always India, whatever the computer's own timezone) ----------
@@ -165,22 +231,47 @@ function queueRow(item) {
   const draft = el("span", "draft-dot", null, el("span", "visually-hidden", "Unsaved draft"));
   draft.title = "Unsaved draft";
   draft.dataset.draft = item.id; // shown and hidden by updateDraftMarks in lead.js
-  const reason = el("span", "reason", item.reason + extraTime(item));
-  reason.title = reason.textContent;
-  return el("li", "", null, leadButton(item, `queue-item tier-${item.tier}`,
-    el("span", "rank", item.rank),
+  // "Overdue by 3 days" fills the line, so its date is in the title and on the open lead.
+  const reason = el("span", `reason text-${TIER_COLOURS[item.tier]}`, item.reason,
+    el("span", "extra", item.tier === OVERDUE ? "" : extraTime(item)));
+  reason.title = item.reason + extraTime(item);
+  return el("li", "", null, leadButton(item, "queue-item",
+    el("span", "row-rank", null, el("span", "visually-hidden", "Number "), item.rank),
+    avatar(item),
     el("span", "row-name", null, el("span", "cut", item.name), draft),
     el("span", "row-amount", formatAmount(item.loan_amount_inr)),
-    summaryLine(item.id),
     reason,
-    el("span", "row-phone", item.phone_masked)));
+    el("span", "row-phone", item.phone_masked),
+    summaryLine(item.id)));
 }
 
 // One heading and list per tier, such as "Overdue 3". The server already sorted by tier.
 function queueGroup(tier) {
   const items = queueItems.filter((item) => item.tier === tier);
-  const heading = el("h3", "group-head", `${TIERS[tier]} `, el("span", "muted", items.length));
-  return el("section", "", null, heading, el("ol", "", null, ...items.map(queueRow)));
+  const colour = TIER_COLOURS[tier];
+  const group = el("section", "", null,
+    el("h3", "group-head", null, el("span", `dot ${colour}`), `${TIERS[tier]} `, chip(items.length, colour)),
+    el("ol", "", null, ...items.map(queueRow)));
+  group.id = `tier-${tier}`;
+  return group;
+}
+
+// The numbers in the top bar.
+function renderStats() {
+  const inTier = (tier) => queueItems.filter((item) => item.tier === tier).length;
+  const calledToday = allLeads.filter((lead) => lead.last_contacted_at && isToday(lead.last_contacted_at)).length;
+  const numbers = { overdue: inTier(OVERDUE), today: inTier(DUE_TODAY), queue: queueItems.length, calls: calledToday };
+  for (const [name, value] of Object.entries(numbers)) countTo($(`stat-${name}`).firstElementChild, value);
+  $("stat-overdue").disabled = !numbers.overdue;
+  $("stat-today").disabled = !numbers.today;
+}
+
+function showTier(tier) {
+  if (phone.matches) goTo(""); // the queue may be behind the table
+  // Wait one frame, so a queue that was hidden has its size back.
+  requestAnimationFrame(() => {
+    $(`tier-${tier}`)?.scrollIntoView({ block: "start", behavior: reducedMotion() ? "auto" : "smooth" });
+  });
 }
 
 function rowFor(id) {
@@ -195,13 +286,16 @@ function markSelected() {
   row?.scrollIntoView({ block: "nearest" });
 }
 
-// After a save, slides each lead from its old place to its new one, so the caller sees where it went.
+// After a save, flashes the saved lead in its outcome colour and slides every lead from its old
+// place to its new one, so the caller sees where it went.
 function animateMoves(oldTops) {
-  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
   for (const row of document.querySelectorAll(".queue-item")) {
     const moved = oldTops.get(row.dataset.id) - row.offsetTop; // NaN for a lead that is new here
-    if (!moved) continue;
-    row.animate([{ transform: `translateY(${moved}px)` }, { transform: "none" }], { duration: 200, easing: "ease-out" });
+    if (moved) animate(row, [{ transform: `translateY(${moved}px)` }, { transform: "none" }]);
+    if (justSaved?.id === Number(row.dataset.id)) {
+      animate(row, [{ background: `var(--${OUTCOME_COLOURS[justSaved.outcome]}-tint)` }, {}], { duration: 250, delay: 200 });
+      justSaved = null;
+    }
   }
 }
 
@@ -211,14 +305,13 @@ function renderQueue({ queue, excluded }) {
   queueItems = queue;
   excludedItems = excluded;
   queueLoaded = true;
-  const overdue = queue.filter((item) => item.tier === OVERDUE).length;
-  $("counts").textContent = `${queue.length} to call · ${overdue} overdue`;
   $("queue").replaceChildren(...[...new Set(queue.map((item) => item.tier))].map(queueGroup));
   if (!queue.length) $("queue").append(el("p", "empty", "Queue clear."));
+  renderStats();
   $("queue").removeAttribute("aria-busy");
   $("excluded-title").textContent = `Not in queue (${excluded.length})`;
   $("excluded").replaceChildren(...excluded.map((item) => el("li", "", null,
-    leadButton(item, "", el("span", "cut", item.name), el("span", "muted", item.reason)))));
+    leadButton(item, "", avatar(item, "small"), el("span", "cut", item.name), el("span", "muted", item.reason)))));
   animateMoves(oldTops);
   updateDraftMarks();
   markSelected();
@@ -246,6 +339,14 @@ function statusLabel(lead) {
   return lead.opted_out ? "Opted out" : STATUSES[lead.status];
 }
 
+function statusChip(lead) {
+  return chip(statusLabel(lead), lead.opted_out ? "red" : STATUS_COLOURS[lead.status]);
+}
+
+function interestChip(lead) {
+  return lead.interest ? chip(INTERESTS[lead.interest], INTEREST_COLOURS[lead.interest]) : "";
+}
+
 // What each column sorts by. An empty value always goes last.
 const SORT_BY = {
   rank: (lead) => queueItems.find((item) => item.id === lead.id)?.rank,
@@ -268,19 +369,19 @@ function compareLeads(a, b) {
 function leadRow(lead) {
   const name = el("button", "link", lead.name);
   name.type = "button"; // a real button, so rows can be opened from the keyboard
-  const cell = (label, text, className) => {
-    const node = el("td", className, text);
+  const cell = (label, content, className) => {
+    const node = el("td", className, null, content ?? "");
     node.dataset.label = label; // shown by CSS on small screens, where the header row is hidden
     return node;
   };
   const row = el("tr", "", null,
     cell("Queue", SORT_BY.rank(lead), "muted"),
-    el("td", "name-cell", null, name, summaryLine(lead.id)),
+    el("td", "name-cell", null, avatar(lead, "small"), el("div", "", null, name, summaryLine(lead.id))),
     cell("Phone", lead.phone_masked, "nowrap"),
     cell("Amount", formatAmount(lead.loan_amount_inr), "num"),
     cell("Source", SOURCES[lead.source], "nowrap"),
-    cell("Status", statusLabel(lead), lead.opted_out ? "opted-out" : ""),
-    cell("Interest", INTERESTS[lead.interest], lead.interest),
+    cell("Status", statusChip(lead)),
+    cell("Interest", interestChip(lead)),
     cell("Follow-up", formatFollowUp(lead.follow_up_at)));
   row.addEventListener("click", () => goToLead(lead.id));
   return row;
@@ -311,14 +412,17 @@ function sortBy(column) {
 
 // Reloads both lists. Reports its own errors, so a failed refresh never looks like a failed save.
 async function refreshLists() {
+  const thisRefresh = ++refreshNumber;
   try {
     const [queue, leads] = await Promise.all([getJson("/api/queue"), getJson("/api/leads")]);
+    if (thisRefresh !== refreshNumber) return; // a newer refresh has started, so this answer is old
     allLeads = leads;
     renderQueue(queue);
     renderLeads();
     renderPlace();
     $("page-status").textContent = "";
   } catch {
+    if (thisRefresh !== refreshNumber) return;
     $("page-status").textContent = "Could not load the latest list. Check your connection and press Refresh.";
     if (!queueLoaded) { // first load: stop the loading placeholders
       $("queue").replaceChildren(el("p", "empty", "Not loaded"));
@@ -348,6 +452,8 @@ $("search").addEventListener("input", () => {
   renderLeads();
   if (document.body.dataset.view !== "leads") goTo("#leads"); // the results are in this table
 });
+$("stat-overdue").addEventListener("click", () => showTier(OVERDUE));
+$("stat-today").addEventListener("click", () => showTier(DUE_TODAY));
 $("status-filter").addEventListener("change", renderLeads);
 for (const button of document.querySelectorAll("[data-sort]")) {
   button.addEventListener("click", () => sortBy(button.dataset.sort));

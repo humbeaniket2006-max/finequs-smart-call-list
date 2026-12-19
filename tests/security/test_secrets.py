@@ -14,7 +14,9 @@ SECRET_PATTERNS = [
 
 
 def test_static_files_have_no_secrets():
-    for f in (ROOT / "static").iterdir():
+    for f in (ROOT / "static").rglob("*"):
+        if f.is_dir():
+            continue
         text = f.read_text(encoding="latin-1")  # reads any byte, so images are scanned too
         for pat in SECRET_PATTERNS:
             assert not pat.search(text), f"Possible secret in {f.name}"

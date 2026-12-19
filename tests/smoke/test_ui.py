@@ -32,6 +32,25 @@ def test_apple_touch_icon_is_a_180px_png(client):
     assert struct.unpack(">II", r.content[16:24]) == (180, 180)  # width and height in the PNG header
 
 
+def test_font_is_self_hosted(client):
+    css = (STATIC / "style.css").read_text(encoding="utf-8")
+    urls = re.findall(r'url\("([^"]+)"\)', css)
+    assert "/static/fonts/inter-latin.woff2" in urls
+    for url in urls:
+        r = client.get(url)
+        assert r.status_code == 200, url
+        assert r.content[:4] == b"wOF2"
+
+
+def test_every_icon_exists():
+    """A wrong icon name would only show as an empty space."""
+    names = set(re.findall(r'<symbol id="([^"]+)"', (STATIC / "icons.svg").read_text(encoding="utf-8")))
+    for file in [*STATIC.glob("*.html"), *STATIC.glob("*.js")]:
+        code = file.read_text(encoding="utf-8")
+        used = set(re.findall(r'icons\.svg#([a-z]+)"', code)) | set(re.findall(r'\bicon\("([a-z]+)"\)', code))
+        assert used <= names, file.name
+
+
 def test_pages_follow_the_csp():
     """Inline scripts, styles and handlers would be blocked by the browser without any error in tests."""
     for page in STATIC.glob("*.html"):

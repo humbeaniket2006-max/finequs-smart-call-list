@@ -12,18 +12,23 @@
 <!-- data-view is "queue", "leads" or "lead". openFromAddress in lead.js sets it and the CSS reads it. -->
 <body class="app" data-view="queue">
   <header class="topbar">
-    <img src="/static/logo.svg" alt="" width="20" height="20">
+    <img src="/static/favicon.svg" alt="" width="28" height="28">
     <h1>Smart Call List</h1>
-    <p id="counts" class="muted"></p>
+    <div class="stats" role="group" aria-label="Queue numbers">
+      <button id="stat-overdue" class="stat red" type="button" disabled><b>0</b> Overdue</button>
+      <button id="stat-today" class="stat amber" type="button" disabled><b>0</b> Due today</button>
+      <span id="stat-queue" class="stat blue"><b>0</b> To call</span>
+      <span id="stat-calls" class="stat green"><b>0</b> Calls today</span>
+    </div>
     <div class="search" role="search">
       <label for="search" class="visually-hidden">Search leads by name</label>
-      <svg class="icon" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 12A5 5 0 1 0 7 2a5 5 0 0 0 0 10ZM10.7 10.7 14 14"/></svg>
+      <svg class="icon" aria-hidden="true"><use href="/static/icons.svg#search"/></svg>
       <input id="search" type="search" placeholder="Search leads" autocomplete="off">
     </div>
     <div class="actions">
-      <button id="refresh" class="ghost" type="button">Refresh</button>
-      <button id="help-button" class="ghost" type="button" popovertarget="help" aria-label="Shortcuts"><svg class="icon" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 14.5a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13ZM6.2 6.2a1.9 1.9 0 1 1 2.7 1.7c-.6.3-.9.7-.9 1.3M8 11.4v.1"/></svg><span>Shortcuts</span></button>
-      <button id="logout" class="ghost" type="button">Log out</button>
+      <button id="refresh" class="ghost" type="button" aria-label="Refresh"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#refresh"/></svg><span class="label">Refresh</span></button>
+      <button id="help-button" class="ghost" type="button" popovertarget="help" aria-label="Shortcuts"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#help"/></svg><span class="label">Shortcuts</span></button>
+      <button id="logout" class="ghost" type="button" aria-label="Log out"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#logout"/></svg><span class="label">Log out</span></button>
     </div>
   </header>
 
@@ -38,7 +43,7 @@
       <div><dt><kbd>?</kbd></dt><dd>Show this list</dd></div>
     </dl>
     <p class="muted">Letters and numbers do nothing while you type in a field.</p>
-    <button class="secondary" type="button" popovertarget="help" popovertargetaction="hide"><svg class="icon" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4 4 8 8M12 4l-8 8"/></svg>Close</button>
+    <button class="secondary" type="button" popovertarget="help" popovertargetaction="hide"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#x"/></svg>Close</button>
   </div>
 
   <!-- Phones show one list at a time. Hidden by CSS on wider screens. -->
@@ -74,7 +79,7 @@
 
     <section id="workspace" aria-label="Lead workspace">
       <div class="pane-head">
-        <button id="back" class="ghost" type="button"><svg class="icon" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.5 3.5 5 8l4.5 4.5"/></svg>Back</button>
+        <button id="back" class="ghost" type="button"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#back"/></svg><span class="label">Back</span></button>
         <div class="tabs" role="group" aria-label="Workspace view">
           <button id="tab-lead" type="button" aria-pressed="true">Lead</button>
           <button id="tab-leads" type="button" aria-pressed="false">All leads</button>
@@ -134,35 +139,40 @@
           <div id="lead-content" class="lead-content" hidden>
             <div id="session" class="session" hidden>
               <p id="session-text"></p>
-              <button id="skip-lead" class="ghost" type="button">Skip</button>
+              <div class="progress" aria-hidden="true"><div id="session-progress"></div></div>
+              <button id="skip-lead" class="ghost" type="button"><span class="label">Skip</span><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#skip"/></svg></button>
             </div>
 
             <div class="scroll lead-body" id="lead-scroll">
-              <div class="facts">
-                <h2 id="lead-name" tabindex="-1"></h2>
-                <p id="lead-draft" class="draft-note" hidden>Unsaved draft</p>
+              <div class="card lead-card">
+                <div class="lead-id">
+                  <span id="lead-avatar" class="avatar large" aria-hidden="true"></span>
+                  <h2 id="lead-name" tabindex="-1"></h2>
+                  <p id="lead-chips" class="chips"></p>
+                </div>
+                <p id="lead-amount" class="amount"></p>
+                <p class="phone-line"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#phone"/></svg><span id="lead-phone"></span></p>
                 <dl id="lead-details"></dl>
               </div>
 
               <div class="work">
-                <p id="lead-banner" class="banner" hidden></p>
-                <div id="why">
-                  <h3 id="why-title">Why call now</h3>
-                  <p id="why-text"></p>
+                <div id="lead-banner" class="panel red" hidden><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#stop"/></svg><p id="lead-banner-text"></p></div>
+                <div id="why" class="panel"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#clock"/></svg>
+                  <div><h3 id="why-title">Why call now</h3><p id="why-text"></p></div>
                 </div>
                 <div id="last-call" class="card" hidden></div>
 
-                <form id="log-form">
-                  <h3>Log call</h3>
+                <form id="log-form" class="card">
+                  <h3>Log call <span id="lead-draft" class="chip amber" hidden>Unsaved draft</span></h3>
                   <p id="draft-notice" class="notice" role="status"></p>
                   <fieldset id="log-fields" class="plain">
                     <fieldset class="plain">
                       <legend class="visually-hidden">Outcome</legend>
                       <div class="outcomes">
-                        <label><input type="radio" name="outcome" value="answered" required><span>Answered <small aria-hidden="true">1</small></span></label>
-                        <label><input type="radio" name="outcome" value="no_answer"><span>No answer <small aria-hidden="true">2</small></span></label>
-                        <label><input type="radio" name="outcome" value="call_back"><span>Call back <small aria-hidden="true">3</small></span></label>
-                        <label><input type="radio" name="outcome" value="not_interested"><span>Not interested <small aria-hidden="true">4</small></span></label>
+                        <label><input type="radio" name="outcome" value="answered" required><span><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#check"/></svg>Answered <small aria-hidden="true">1</small></span></label>
+                        <label><input type="radio" name="outcome" value="no_answer"><span><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#missed"/></svg>No answer <small aria-hidden="true">2</small></span></label>
+                        <label><input type="radio" name="outcome" value="call_back"><span><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#clock"/></svg>Call back <small aria-hidden="true">3</small></span></label>
+                        <label><input type="radio" name="outcome" value="not_interested"><span><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#x"/></svg>Not interested <small aria-hidden="true">4</small></span></label>
                       </div>
                     </fieldset>
                     <div id="follow-up-row" hidden>
@@ -174,14 +184,17 @@
                   </fieldset>
                 </form>
 
-                <form id="review-form" class="review" hidden>
+                <form id="review-form" class="card review" hidden>
                   <div class="review-head">
                     <h3 id="review-title" tabindex="-1">Review call</h3>
-                    <span id="ai-badge" class="badge" hidden></span>
+                    <p id="ai-badge" class="ai-badge" hidden><span class="chip blue"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#chip"/></svg><span id="ai-badge-text">AI suggestion</span></span> Review before saving</p>
                   </div>
                   <p id="review-notes" class="muted"></p>
-                  <button id="get-ai" class="secondary" type="button">Suggest with AI</button>
+                  <button id="get-ai" class="secondary" type="button"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#chip"/></svg><span class="label">Suggest with AI</span></button>
                   <p id="ai-message" class="notice" role="status"></p>
+                  <div id="ai-failure" class="panel red" role="alert" hidden><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#alert"/></svg>
+                    <p id="ai-failure-text"></p><button id="ai-retry" class="secondary small" type="button"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#refresh"/></svg><span class="label">Retry</span></button>
+                  </div>
 
                   <label for="final-summary">Summary</label>
                   <input id="final-summary" type="text" maxlength="500">
@@ -208,7 +221,7 @@
                   <p id="final-next-action-ai" class="ai-hint" hidden></p>
                 </form>
 
-                <div>
+                <div class="card">
                   <h3>Call history</h3>
                   <ol id="history" class="timeline"></ol>
                 </div>
@@ -217,10 +230,10 @@
 
             <div class="action-bar">
               <p id="save-error" class="error" role="alert"></p>
-              <button id="skip-review" class="ghost" type="button">Skip review</button>
-              <button id="save-review" class="secondary save" type="button">Save review</button>
-              <button id="save-call" class="secondary save" type="button">Save call</button>
-              <button id="save-next" class="primary save" type="button">Save &amp; next</button>
+              <button id="skip-review" class="ghost" type="button"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#skip"/></svg><span class="label">Skip review</span></button>
+              <button id="save-review" class="secondary save" type="button"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#save"/></svg><span class="label">Save review</span></button>
+              <button id="save-call" class="secondary save" type="button"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#save"/></svg><span class="label">Save call</span></button>
+              <button id="save-next" class="primary save" type="button"><span class="label">Save &amp; next</span><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#next"/></svg></button>
             </div>
           </div>
         </section>

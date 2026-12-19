@@ -161,7 +161,13 @@ def test_openapi_docs_disabled(client):
 
 
 def test_static_path_traversal_blocked(client):
-    for path in ("/static/..%2Fapp%2Fconfig.py", "/static/..%2F.env", "/static/%2e%2e%2f.env.example"):
+    for path in (
+        "/static/..%2Fapp%2Fconfig.py",
+        "/static/..%2F.env",
+        "/static/%2e%2e%2f.env.example",
+        "/static/fonts/..%2F..%2F.env.example",
+        "/static/fonts/%2e%2e",
+    ):
         r = client.get(path)
         assert r.status_code in (303, 404)
         assert "APP_PIN" not in r.text

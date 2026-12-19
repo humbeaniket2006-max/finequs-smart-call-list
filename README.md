@@ -122,7 +122,7 @@ Every call keeps what the AI suggested and what the caller saved, and the histor
 I reviewed every change, made the product decisions and can explain the code.
 
 ### Testing
-- **166 automated tests:** 45 security, 18 ranking and 103 smoke. One security test finds every `/api` route and fails if a non-public one works without a session.
+- **168 automated tests:** 45 security, 18 ranking and 105 smoke. One security test finds every `/api` route and fails if a non-public one works without a session.
 - **`scripts/smoke_live.py`:** 11 of 11 checks passed on a local server using the real database.
 - **Demo checklist:** all items passed in a scripted Chromium run against Supabase, including an AI failure and a server killed during a save. The retry left exactly one call. Three leads were worked using only the keyboard, and Lighthouse accessibility scored 100.
 

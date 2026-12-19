@@ -33,6 +33,9 @@ BASE_URL=http://127.0.0.1:8000 APP_PIN=xxxx python scripts/smoke_live.py
 | AI_MODE | `live` or `mock` |
 | APP_ENV | `local`, `test` or `production` |
 
+## Security
+- Row Level Security is on for `leads` and `call_logs` with no policies, and all access is revoked from Supabase's `anon` and `authenticated` roles, so Supabase's public API key cannot read or change the data.
+
 ## Known limitations
 - **Logout does not revoke the session on the server.** Sessions are signed cookies with no server-side record. Logging out clears the cookie in that browser, but a copied cookie keeps working until it expires (12 hours). Changing SESSION_SECRET ends all sessions at once.
 - **Failed logins can lock everyone out for a few minutes.** Login stops after 5 failed attempts per IP, or 30 across all IPs, within 5 minutes. The global cap stops someone guessing the PIN from many IPs. The trade-off is that an attacker can use it to block new logins, including with the correct PIN. Existing sessions keep working.

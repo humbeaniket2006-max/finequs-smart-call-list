@@ -4,6 +4,29 @@ A single-screen call list for one telecaller: see today's leads, log calls, get 
 
 Status: scaffold with PIN auth and tests. Features in progress. See CLAUDE.md for the checklist.
 
+## Screenshots
+All leads are fictional.
+
+**Call next and all leads.** Overdue call-backs come first, and every lead says why it is there.
+
+![Call-next queue beside the table of all leads](docs/screenshots/call-next.png)
+
+**AI suggestion.** Gemini fills in the review, and the caller can edit every field before saving.
+
+<img src="docs/screenshots/ai-review.png" alt="Review form filled in by a Gemini suggestion" width="560">
+
+**Caller corrects the AI.** History keeps the final value next to what the AI suggested. This example uses mock mode.
+
+<img src="docs/screenshots/ai-corrected.png" alt="Call history showing Hot, with the mock AI suggestion Warm struck through" width="560">
+
+**AI unavailable.** The call notes are already saved, and the caller can fill in the review by hand.
+
+<img src="docs/screenshots/ai-failure.png" alt="AI unavailable message above an empty, editable review form" width="560">
+
+**On a phone.**
+
+<img src="docs/screenshots/mobile.png" alt="Call-next queue on a 390px wide screen" width="280">
+
 ## Run locally
 ```bash
 python -m venv .venv

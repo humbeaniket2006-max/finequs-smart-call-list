@@ -16,7 +16,7 @@ class Settings(BaseSettings):
     SESSION_SECRET: str = Field(min_length=32)
     DATABASE_URL: str
     GEMINI_API_KEY: str = ""
-    GEMINI_MODEL: str = "gemini-2.5-flash"
+    GEMINI_MODEL: str = "gemini-3.5-flash-lite"
     AI_MODE: Literal["live", "mock"] = "mock"
     APP_ENV: Literal["local", "test", "production"] = "local"
     SESSION_MAX_AGE_SECONDS: int = 12 * 60 * 60

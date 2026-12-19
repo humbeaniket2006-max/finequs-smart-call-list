@@ -1,6 +1,6 @@
 """AI suggestion and review. Uses the mock or a fake provider: no network."""
 import json
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 
 import pytest
 from google.genai import errors
@@ -9,6 +9,7 @@ from app.ai import base, get_provider
 from app.ai.base import AIProvider, ProviderFailure, today_ist
 from app.ai.gemini import GeminiProvider, build_prompt
 from app.main import app
+from app.routers.ai import follow_up_for
 from tests.security.test_auth_security import find_api_routes
 
 NOTES = "Spoke for a while, she wants details about the loan."
@@ -243,6 +244,44 @@ def test_caller_corrects_the_ai(authed):
     follow_up = datetime.fromisoformat(lead["follow_up_at"])
     assert follow_up.astimezone(base.IST).isoformat() == f"{final['final_next_date']}T10:00:00+05:30"
     assert follow_up.utcoffset() == timedelta(0)
+
+
+def ist(text):
+    return datetime.fromisoformat(text).replace(tzinfo=base.IST)
+
+
+@pytest.mark.parametrize(
+    "day, existing, now, expected",
+    [
+        # 1. Same day as the existing follow-up: keep its time, even if it is overdue.
+        ("2026-12-21", "2026-12-21T16:00", "2026-12-20T14:00", "2026-12-21T16:00"),
+        ("2026-12-20", "2026-12-20T11:00", "2026-12-20T14:00", "2026-12-20T11:00"),
+        # 00:30 IST is still the previous day in UTC, so this fails if dates are compared in UTC.
+        ("2026-12-21", "2026-12-21T00:30", "2026-12-20T14:00", "2026-12-21T00:30"),
+        # 2. Any other day, or no existing time: 10:00 IST.
+        ("2026-12-22", "2026-12-21T16:00", "2026-12-20T14:00", "2026-12-22T10:00"),
+        ("2026-12-21", None, "2026-12-20T14:00", "2026-12-21T10:00"),
+        ("2026-12-20", None, "2026-12-20T09:00", "2026-12-20T10:00"),
+        # 3. Today after 10:00: one hour from now, rounded up to a quarter hour.
+        ("2026-12-20", None, "2026-12-20T14:07", "2026-12-20T15:15"),
+        ("2026-12-20", None, "2026-12-20T14:15", "2026-12-20T15:15"),
+        ("2026-12-20", "2026-12-18T16:00", "2026-12-20T14:16", "2026-12-20T15:30"),
+        ("2026-12-20", None, "2026-12-20T23:20", "2026-12-21T00:30"),
+    ],
+)
+def test_follow_up_rule(day, existing, now, expected):
+    result = follow_up_for(date.fromisoformat(day), ist(existing) if existing else None, ist(now))
+    assert result == ist(expected)
+
+
+def test_review_keeps_a_promised_time(authed):
+    lead_id, _ = new_call(authed)
+    day = today_ist() + timedelta(days=1)
+    promised = datetime.combine(day, datetime.min.time(), tzinfo=base.IST).replace(hour=16)
+    body = {"outcome": "call_back", "follow_up_at": promised.isoformat()}
+    call_id = authed.post(f"/api/leads/{lead_id}/calls", json=body).json()["call_logs"][0]["id"]
+    lead = review(authed, call_id, final_next_date=day.isoformat()).json()
+    assert datetime.fromisoformat(lead["follow_up_at"]) == promised
 
 
 def test_review_works_without_ai_and_can_be_changed(authed):

@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 from app.ai import get_provider
 from app.ai.base import IST, AIError, AIProvider, AISuggestion, today_ist, too_short
 from app.models import CallLog, Lead, utcnow
-from app.routers.leads import MAX_ID, DbDep, LeadDetail
+from app.routers.leads import MAX_ID, DbDep, LeadDetail, as_utc
 
 router = APIRouter(prefix="/api/calls", tags=["ai"])
 FOLLOW_UP_TIME = time(10, 0, tzinfo=IST)
@@ -61,6 +61,20 @@ def saved_suggestion(call: CallLog) -> SuggestOut:
         ),
         note="Not enough detail in notes" if too_short(call.notes) else None,
     )
+
+
+def follow_up_for(day: date, existing: datetime | None, now: datetime) -> datetime:
+    """Turn the reviewed date (which has no time) into a follow-up time in UTC."""
+    if existing is not None and existing.astimezone(IST).date() == day:
+        return existing  # a time was already promised for that day, so do not move it
+    follow_up = datetime.combine(day, FOLLOW_UP_TIME).astimezone(UTC)
+    if follow_up > now:
+        return follow_up
+    # Today, and 10:00 has passed: an hour from now, rounded up to the next quarter hour.
+    soon = now + timedelta(hours=1)
+    quarter = timedelta(minutes=15)
+    midnight = datetime.combine(soon.date(), time(0), tzinfo=UTC)
+    return midnight + -(-(soon - midnight) // quarter) * quarter  # -(-a // b) rounds up
 
 
 @router.post("/{call_id}/ai-suggest", response_model=SuggestOut, response_model_exclude_unset=True)
@@ -124,6 +138,7 @@ def review_call(call_id: int, review: ReviewIn, db: DbDep):
         if review.final_interest in ("hot", "warm") and lead.status == "contacted":
             lead.status = "interested"
     if review.final_next_date is not None and lead.status != "not_interested" and not lead.opted_out:
-        lead.follow_up_at = datetime.combine(review.final_next_date, FOLLOW_UP_TIME).astimezone(UTC)
+        existing = as_utc(lead.follow_up_at) if lead.follow_up_at else None
+        lead.follow_up_at = follow_up_for(review.final_next_date, existing, utcnow())
     db.commit()
     return lead

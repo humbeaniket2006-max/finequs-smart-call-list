@@ -16,12 +16,12 @@ DbDep = Annotated[Session, Depends(get_db)]
 MAX_ID = 2**31 - 1  # Postgres INTEGER limit
 
 
-def _as_utc(value: datetime) -> datetime:
+def as_utc(value: datetime) -> datetime:
     # Postgres returns aware datetimes. SQLite (tests) drops the timezone, so add it back.
     return value.replace(tzinfo=UTC) if value.tzinfo is None else value.astimezone(UTC)
 
 
-UtcDatetime = Annotated[datetime, AfterValidator(_as_utc)]
+UtcDatetime = Annotated[datetime, AfterValidator(as_utc)]
 
 
 class LeadOut(BaseModel):

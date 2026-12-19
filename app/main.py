@@ -3,16 +3,22 @@
 Feature routers (leads, calls, ai, queue) get added under app/routers and
 must be included with dependencies=[Depends(require_session)].
 """
+import logging
+import re
 from pathlib import Path
 
-from fastapi import Depends, FastAPI, Request
-from fastapi.responses import FileResponse, RedirectResponse
+from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 
-from app.auth import has_valid_session, require_session
+from app.auth import SettingsDep, has_valid_session, require_session
 from app.auth import router as auth_router
-from app.config import Settings, get_settings
+from app.config import get_settings
 
 STATIC_DIR = Path(__file__).resolve().parent.parent / "static"
+STATIC_NAME = re.compile(r"[A-Za-z0-9._-]{1,100}")
+
+logger = logging.getLogger("uvicorn.error")
 
 
 def create_app() -> FastAPI:
@@ -22,7 +28,13 @@ def create_app() -> FastAPI:
 
     @app.middleware("http")
     async def security_headers(request: Request, call_next):
-        response = await call_next(request)
+        try:
+            response = await call_next(request)
+        except Exception:
+            # Without this, unhandled errors are answered outside this middleware
+            # and miss the headers below. Details go to the server log only.
+            logger.exception("Unhandled error")
+            response = JSONResponse({"detail": "Internal server error"}, status_code=500)
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["X-Frame-Options"] = "DENY"
         response.headers["Referrer-Policy"] = "no-referrer"
@@ -33,6 +45,11 @@ def create_app() -> FastAPI:
         if request.url.path.startswith("/api/"):
             response.headers["Cache-Control"] = "no-store"
         return response
+
+    @app.exception_handler(RequestValidationError)
+    async def invalid_request(request: Request, exc: RequestValidationError):
+        # FastAPI's default repeats the rejected input, which could be a PIN or notes.
+        return JSONResponse({"detail": "Invalid request"}, status_code=422)
 
     app.include_router(auth_router)
 
@@ -52,7 +69,7 @@ def create_app() -> FastAPI:
         return FileResponse(STATIC_DIR / "login.html")
 
     @app.get("/")
-    def index(request: Request, settings: Settings = Depends(get_settings)):
+    def index(request: Request, settings: SettingsDep):
         if not has_valid_session(request, settings):
             return RedirectResponse("/login", status_code=303)
         return FileResponse(STATIC_DIR / "index.html")
@@ -60,6 +77,9 @@ def create_app() -> FastAPI:
     @app.get("/static/{name}")
     def static_file(name: str):
         # Only serve plain filenames from static/, no path traversal.
+        # fullmatch also rejects a trailing newline, which "$" would allow.
+        if not STATIC_NAME.fullmatch(name):
+            raise HTTPException(status_code=404, detail="Not found")
         path = (STATIC_DIR / name).resolve()
         if path.parent != STATIC_DIR or not path.is_file():
             return RedirectResponse("/", status_code=303)

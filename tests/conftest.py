@@ -1,7 +1,7 @@
 """Test setup. Env vars are set BEFORE the app is imported so Settings validates."""
 import os
 
-TEST_PIN = "4826"
+TEST_PIN = "48261957"
 os.environ.update(
     {
         "APP_PIN": TEST_PIN,
@@ -13,11 +13,11 @@ os.environ.update(
     }
 )
 
-import pytest  # noqa: E402
-from fastapi.testclient import TestClient  # noqa: E402
+import pytest
+from fastapi.testclient import TestClient
 
-from app.auth import reset_rate_limits  # noqa: E402
-from app.main import app  # noqa: E402
+from app.auth import reset_rate_limits
+from app.main import app
 
 
 @pytest.fixture(autouse=True)

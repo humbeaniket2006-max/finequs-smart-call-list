@@ -15,7 +15,7 @@ SECRET_PATTERNS = [
 
 def test_static_files_have_no_secrets():
     for f in (ROOT / "static").iterdir():
-        text = f.read_text(encoding="utf-8")
+        text = f.read_text(encoding="latin-1")  # reads any byte, so images are scanned too
         for pat in SECRET_PATTERNS:
             assert not pat.search(text), f"Possible secret in {f.name}"
         assert "GEMINI" not in text.upper(), f"{f.name} references Gemini; AI calls must go through the server"

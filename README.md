@@ -1,4 +1,4 @@
-# Smart Call List (Finequs Internship Challenge)
+# <img src="static/logo.svg" alt="" width="32" height="32"> Smart Call List (Finequs Internship Challenge)
 
 **Status:** Working. All four core features built and tested.
 
@@ -18,13 +18,13 @@ I built one screen that:
 ## Screenshots
 All leads are fictional.
 
-**Call next and all leads.** Overdue call-backs come first, and every lead says why it is there.
+**Call next and the open lead.** Overdue call-backs come first, and every lead says why it is there. The top lead opens by itself, ready to call.
 
-![Call-next queue beside the table of all leads](docs/screenshots/call-next.png)
+![Call-next queue grouped by tier, beside the open lead with its last call and the call form](docs/screenshots/call-next.png)
 
 **AI suggestion.** Gemini fills in the review, and the caller can edit every field before saving.
 
-<img src="docs/screenshots/ai-review.png" alt="Review form filled in by a Gemini suggestion" width="560">
+<img src="docs/screenshots/ai-review.png" alt="Review form filled in by a Gemini suggestion" width="820">
 
 **Caller corrects the AI.** History keeps the final value next to what the AI suggested. This example uses mock mode.
 
@@ -32,7 +32,7 @@ All leads are fictional.
 
 **AI unavailable.** The call notes are already saved, and the caller can fill in the review by hand.
 
-<img src="docs/screenshots/ai-failure.png" alt="AI unavailable message above an empty, editable review form" width="560">
+<img src="docs/screenshots/ai-failure.png" alt="AI unavailable message above an empty, editable review form" width="820">
 
 **Keyboard shortcuts.** A caller can open, log, review and move to the next lead without a mouse.
 
@@ -41,6 +41,8 @@ All leads are fictional.
 **On a phone.**
 
 <img src="docs/screenshots/mobile.png" alt="Call-next queue on a 390px wide screen" width="280">
+
+More: [sign-in page](docs/screenshots/login.png), [buttons and their states](docs/screenshots/buttons.png), [logo sizes](docs/screenshots/favicon-sizes.png).
 
 ## Note for reviewers
 
@@ -120,7 +122,7 @@ Every call keeps what the AI suggested and what the caller saved, and the histor
 I reviewed every change, made the product decisions and can explain the code.
 
 ### Testing
-- **165 automated tests:** 45 security, 18 ranking and 102 smoke. One security test finds every `/api` route and fails if a non-public one works without a session.
+- **166 automated tests:** 45 security, 18 ranking and 103 smoke. One security test finds every `/api` route and fails if a non-public one works without a session.
 - **`scripts/smoke_live.py`:** 11 of 11 checks passed on a local server using the real database.
 - **Demo checklist:** all items passed in a scripted Chromium run against Supabase, including an AI failure and a server killed during a save. The retry left exactly one call. Three leads were worked using only the keyboard, and Lighthouse accessibility scored 100.
 

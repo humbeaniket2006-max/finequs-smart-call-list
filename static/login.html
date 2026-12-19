@@ -6,14 +6,15 @@
   <meta name="description" content="Sign in to the Smart Call List.">
   <title>Sign in | Smart Call List</title>
   <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/static/apple-touch-icon.png">
   <link rel="stylesheet" href="/static/style.css">
 </head>
 <body class="login">
   <main>
     <form id="login-form" class="card" autocomplete="off">
-      <img src="/static/favicon.svg" alt="" width="48" height="48">
+      <img src="/static/logo.svg" alt="" width="40" height="40">
       <h1>Smart Call List</h1>
-      <p class="muted">Enter your PIN to open the call list.</p>
+      <p class="muted">Sign in with your team PIN</p>
       <label for="pin">PIN</label>
       <input id="pin" name="pin" type="password" inputmode="numeric" maxlength="64" required autofocus>
       <button id="sign-in" class="primary" type="submit">Sign in</button>

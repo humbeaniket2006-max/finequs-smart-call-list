@@ -1,6 +1,9 @@
-// The lead panel: summary, history, logging a call, and the AI review step.
+// The lead workspace: facts, history, logging a call, and the AI review step.
 
-let currentLead = null; // the lead shown in the panel
+let currentLead = null; // the open lead
+let lastLeadId = null; // what the "Lead" tab goes back to
+let place = null; // where the open lead was in the queue when the caller started on it
+let callSaved = false; // true once a call is saved for the open lead
 let loadNumber = 0; // goes up whenever newer data is shown, so a slow, older answer is ignored
 let reviewCall = null; // the call being reviewed
 let aiValues = null; // the suggestion shown in the review form, to point out what the caller changed
@@ -11,6 +14,7 @@ const REVIEW_FIELDS = { // input id -> name used by the API, without its ai_ or 
   "final-next-action": "next_action",
   "final-next-date": "next_date",
 };
+const SAVE_BUTTONS = ["session-save", "save-call", "save-next", "save-review"];
 const FIELD_LABELS = { summary: "Summary", interest: "Interest", next_action: "Next action", next_date: "Next date" };
 
 // The message to show for a 4xx answer. The server explains what to fix in `detail`.
@@ -45,6 +49,17 @@ function writeDraft(leadId, draft) {
   }
 }
 
+// While one button is saving, all of them and the call form are off. That stops a double click, and
+// edits that would miss the save. Call with null when done.
+function setSaving(button) {
+  for (const id of SAVE_BUTTONS) {
+    setBusy($(id));
+    $(id).disabled = Boolean(button) || currentLead.opted_out;
+  }
+  if (button) setBusy(button, "Saving…");
+  $("log-fields").disabled = Boolean(button) || currentLead.opted_out;
+}
+
 // Shows which leads have an unsaved draft, in the queue and on the open lead.
 function updateDraftMarks() {
   for (const mark of document.querySelectorAll("[data-draft]")) mark.hidden = !readDraft(mark.dataset.draft);
@@ -67,11 +82,8 @@ function saveDraft() {
 
 function showDraft(draft) {
   $("log-form").reset();
-  $("log-error").textContent = "";
-  setBusy($("save-call"));
-  setBusy($("save-next"));
-  $("save-call").textContent = "Save call";
-  $("save-next").textContent = "Save & next";
+  $("save-error").textContent = "";
+  setSaving(null);
   $("draft-notice").textContent = draft ? "Draft restored" : "";
   if (draft) {
     const radio = document.querySelector(`input[name=outcome][value="${draft.outcome}"]`);
@@ -93,51 +105,70 @@ function toggleFollowUp() {
 
 // ---------- showing a lead ----------
 
-function detail(label, value, className) {
-  return el("div", className, null, el("dt", "", label), el("dd", "", value));
+// Shows one of the three parts of the lead view: skeleton, message, or the lead itself.
+function showLeadPart(id, message) {
+  for (const part of ["lead-skeleton", "lead-empty", "lead-content"]) $(part).hidden = part !== id;
+  $("lead-empty").textContent = message || "";
 }
 
-// The saved review as a small table. With AI, the two columns show what the caller changed.
-function reviewTable(call) {
-  const hasAi = call.ai_status === "ok" || call.ai_status === "mock";
-  const head = el("tr", "", null, el("td"), el("th", "", "Caller saved"));
-  head.lastChild.scope = "col";
-  if (hasAi) {
-    head.append(el("th", "", call.ai_status === "mock" ? "MOCK AI suggested" : "AI suggested"));
-    head.lastChild.scope = "col";
+// Where the open lead sits in the queue, and why. Runs again whenever the queue is reloaded.
+function renderPlace() {
+  if (!currentLead) return;
+  const queued = queueItems.find((item) => item.id === currentLead.id);
+  const excluded = excludedItems.find((item) => item.id === currentLead.id);
+  // After a save the lead moves in the queue, but the caller is still on the one they started.
+  if (!callSaved) place = queued && { rank: queued.rank, total: queueItems.length, tier: TIERS[queued.tier] };
+
+  $("session").hidden = !place;
+  if (place) {
+    $("session-text").replaceChildren(el("strong", "", `Lead ${place.rank} of ${place.total}`),
+      ` · ${callSaved ? "Call saved" : place.tier}`);
   }
-  const rows = Object.entries(FIELD_LABELS).map(([field, label]) => {
+  $("crumb").replaceChildren(el("span", "muted", place ? "Call next > " : "All leads > "),
+    el("strong", "", currentLead.name + (place ? ` (#${place.rank})` : "")));
+  $("why").hidden = callSaved || (!queued && !excluded);
+  const waiting = queued?.tier === COOLING_DOWN;
+  $("why-title").textContent = !queued ? "Not in queue" : waiting ? "Wait before calling" : "Why call now";
+  $("why-text").textContent = queued ? queued.reason + extraTime(queued) : excluded?.reason;
+  $("why-text").className = queued ? `reason tier-${queued.tier}` : "";
+}
+
+// The saved review. Where the AI suggested something else, that is struck through beside it.
+function reviewLines(call) {
+  const hasAi = call.ai_status === "ok" || call.ai_status === "mock";
+  const lines = Object.entries(FIELD_LABELS).map(([field, label]) => {
     const final = call[`final_${field}`];
-    const ai = call[`ai_${field}`];
-    const row = el("tr", "", null, el("th", "", label), el("td", "", final ? showValue(field, final) : "-"));
-    row.firstChild.scope = "row";
-    if (hasAi) {
-      const changed = ai !== final && (ai || final);
-      if (changed) row.className = "changed";
-      const cell = el("td", "", changed || !ai ? null : "Same");
-      if (changed && ai) cell.append(el("s", "", showValue(field, ai)));
-      if (!ai) cell.textContent = "-";
-      row.append(cell);
+    const ai = hasAi ? call[`ai_${field}`] : null;
+    if (!final && !ai) return "";
+    const value = el("dd", "", null, el("span", "", final ? showValue(field, final) : "Not set"));
+    if (ai && ai !== final) {
+      // Mock summaries already start with "MOCK AI", so do not say it twice.
+      const by = call.ai_status === "mock" && !ai.startsWith("MOCK AI") ? "MOCK AI" : "AI";
+      value.append(" ", el("s", "", `${by} suggested ${showValue(field, ai)}`));
     }
-    return row;
+    return el("div", "", null, el("dt", "", label), value);
   });
-  return el("table", "diff", null, el("thead", "", null, head), el("tbody", "", null, ...rows));
+  return el("dl", "review-lines", null, ...lines);
 }
 
 function isReviewed(call) {
   return Object.values(REVIEW_FIELDS).some((field) => call[`final_${field}`]);
 }
 
+function callHeading(call) {
+  return el("div", "call-head", null,
+    el("strong", "", OUTCOMES[call.outcome]), el("span", "muted", formatAgo(call.created_at)));
+}
+
 function historyEntry(call, isNewest) {
-  const entry = el("li", "", null,
-    el("div", "history-head", null, el("strong", "", OUTCOMES[call.outcome]), el("span", "muted", formatAgo(call.created_at))));
+  const entry = el("li", call.outcome, null, callHeading(call)); // the class colours the dot
   if (call.notes) entry.append(el("p", "notes", call.notes));
   if (call.follow_up_at) entry.append(el("p", "muted", `Call back agreed for ${formatTime(call.follow_up_at)}`));
   if (call.ai_status === "failed") entry.append(el("span", "badge failed", "AI failed"));
-  if (isReviewed(call)) entry.append(reviewTable(call));
+  if (isReviewed(call)) entry.append(reviewLines(call));
   // Only the newest call: reviewing an old one would overwrite the lead with outdated plans.
   if (isNewest && !currentLead.opted_out) {
-    const button = el("button", "secondary small", isReviewed(call) ? "Edit review" : "Review call");
+    const button = el("button", "secondary", isReviewed(call) ? "Edit review" : "Review this call");
     button.type = "button";
     button.addEventListener("click", () => openReview(call));
     entry.append(button);
@@ -145,21 +176,24 @@ function historyEntry(call, isNewest) {
   return entry;
 }
 
-// Draws the summary and history. Never touches the forms, so a refresh cannot wipe typed notes.
+// Draws the facts and history. Never touches the forms, so a refresh cannot wipe typed notes.
 // A lead from the list has no call_logs yet, so its history shows as loading.
 function renderLead(lead) {
   currentLead = lead;
+  lastLeadId = lead.id;
   $("lead-name").textContent = lead.name;
-  $("lead-status").textContent = STATUSES[lead.status];
-  $("lead-interest").textContent = lead.interest ? INTERESTS[lead.interest] : "No interest set";
-  $("lead-interest").className = `badge ${lead.interest || ""}`;
-  $("lead-details").replaceChildren(
-    detail("Phone", lead.phone_masked, "big"),
-    detail("Loan amount", formatAmount(lead.loan_amount_inr), "big"),
-    detail("Follow-up", formatFollowUp(lead.follow_up_at)),
-    detail("Last contacted", formatAgo(lead.last_contacted_at)),
-    detail("Attempts", lead.attempt_count),
-    detail("Source", SOURCES[lead.source]));
+  const facts = [
+    ["Phone", lead.phone_masked, "strong"],
+    ["Amount", formatAmount(lead.loan_amount_inr), "strong"],
+    ["Source", SOURCES[lead.source]],
+    ["Status", statusLabel(lead)],
+    ["Interest", INTERESTS[lead.interest], lead.interest],
+    ["Follow-up", formatFollowUp(lead.follow_up_at)],
+    ["Attempts", lead.attempt_count],
+    ["Last contacted", formatAgo(lead.last_contacted_at)],
+  ].filter(([, value]) => value !== undefined && value !== ""); // nothing known, no row
+  $("lead-details").replaceChildren(...facts.map(([label, value, className]) =>
+    el("div", "", null, el("dt", "", label), el("dd", className, value))));
 
   const banner = lead.opted_out
     ? "Opted out. Do not call this person. Calls cannot be logged."
@@ -167,67 +201,77 @@ function renderLead(lead) {
   $("lead-banner").textContent = banner;
   $("lead-banner").hidden = !banner;
 
+  const last = lead.call_logs?.[0];
+  $("last-call").hidden = !last;
+  if (last) {
+    $("last-call").replaceChildren(el("h3", "", "Last call"), callHeading(last),
+      el("p", "notes", last.notes || "No notes."));
+  }
   if (lead.call_logs) {
     $("history").replaceChildren(...lead.call_logs.map((call, index) => historyEntry(call, index === 0)));
-    if (!lead.call_logs.length) $("history").append(el("li", "empty", "No calls yet."));
+    if (!lead.call_logs.length) $("history").append(el("li", "none", "No calls yet."));
   } else {
-    $("history").replaceChildren(el("li", "skeleton tall"), el("li", "skeleton tall"));
+    $("history").replaceChildren(el("li", "skeleton box"), el("li", "skeleton box"));
   }
   updateDraftMarks();
-}
-
-function showPanel(open) {
-  $("lead").hidden = !open;
-  $("leads").hidden = open;
-  document.body.classList.toggle("lead-open", open); // on a phone the lead then fills the screen
+  renderPlace();
 }
 
 // Shows the lead and gets its form ready.
 function startLead(lead) {
+  callSaved = false;
   renderLead(lead);
+  showLeadPart("lead-content");
   showDraft(lead.opted_out ? null : readDraft(lead.id));
-  $("log-fields").disabled = lead.opted_out;
+  $("lead-scroll").scrollTop = 0;
   $("page-status").textContent = "";
-  $("lead-skeleton").hidden = true;
-  $("lead-content").hidden = false;
-  updateLeadNav();
   $("lead-name").focus();
 }
 
-// Opens whatever lead the address names, or goes back to the lists.
+// Switches between the queue (phones only), the table and the lead.
+function showView(view) {
+  document.body.dataset.view = view;
+  $("lead").hidden = view !== "lead";
+  $("leads").hidden = view === "lead";
+  for (const [id, name] of [["show-queue", "queue"], ["show-leads", "leads"], ["tab-lead", "lead"], ["tab-leads", "leads"]]) {
+    $(id).setAttribute("aria-pressed", view === name);
+  }
+  $("crumb").replaceChildren();
+}
+
+// Shows whatever the address names. With nothing named, a desktop opens the top of the queue.
 async function openFromAddress() {
-  const id = Number(window.location.hash.match(/^#lead-(\d+)$/)?.[1]);
+  const { hash } = window.location;
+  const id = Number(hash.match(/^#lead-(\d+)$/)?.[1]);
   const previous = currentLead?.id;
   const thisLoad = ++loadNumber;
   closeReview();
   currentLead = null;
-  showPanel(Boolean(id));
-  markSelected(id);
+  showView(id ? "lead" : hash === "#leads" ? "leads" : phone.matches ? "queue" : "lead");
+
   if (!id) {
+    markSelected();
+    if (document.body.dataset.view === "lead") openTopOfQueue();
     // Put the keyboard back where it was, unless the caller is typing a search.
-    if (document.activeElement !== $("search")) queueButton(previous)?.focus();
+    else if (document.activeElement !== $("search")) rowFor(previous)?.focus();
     return;
   }
-  $("lead").scrollTop = 0;
-  window.scrollTo(0, 0);
 
   // Show what the list already knows at once, then fill in the history.
   const known = allLeads.find((lead) => lead.id === id);
-  if (known) {
-    startLead(known);
-  } else {
-    $("lead-skeleton").hidden = false;
-    $("lead-content").hidden = true;
-  }
+  if (known) startLead(known);
+  else showLeadPart("lead-skeleton");
+  markSelected();
   try {
     const lead = await getJson(`/api/leads/${id}`);
     if (thisLoad !== loadNumber) return; // another lead was opened, or a save already showed newer data
     if (known) renderLead(lead);
     else startLead(lead);
+    markSelected();
   } catch {
     if (thisLoad !== loadNumber) return;
     if (known) {
-      $("history").replaceChildren(el("li", "empty", "Could not load the history. Press Refresh. You can still log a call."));
+      $("history").replaceChildren(el("li", "none", "Could not load the history. Press Refresh. You can still log a call."));
     } else {
       closeLead();
       $("page-status").textContent = "Could not open this lead. Check your connection and try again.";
@@ -235,18 +279,33 @@ async function openFromAddress() {
   }
 }
 
+function openTopOfQueue() {
+  if (!queueLoaded) {
+    showLeadPart("lead-skeleton"); // the first load calls this again when the queue arrives
+    return;
+  }
+  const next = nextItem();
+  if (!next) {
+    showLeadPart("lead-empty", "Queue clear.");
+    return;
+  }
+  // replaceState, not a new address, so the Back button does not return to an empty page.
+  window.history.replaceState(null, "", `#lead-${next.id}`);
+  openFromAddress();
+}
+
 // Call notes are kept as a draft, but review text is not. So do not leave while some is unsaved.
 function reviewIsSafe() {
   const unsaved = reviewCall && Object.entries(REVIEW_FIELDS).some(
     ([id, field]) => $(id).dataset.edited && $(id).value.trim() !== (reviewCall[`final_${field}`] || ""));
   if (!unsaved) return true;
-  $("review-error").textContent = "Save or skip this review first.";
-  $("review-error").scrollIntoView({ block: "nearest" });
+  $("save-error").textContent = "Save or skip this review first.";
   return false;
 }
 
+// Back to the list: the queue on a phone, the table on a desktop, where the queue is always visible.
 function closeLead() {
-  if (reviewIsSafe()) window.location.hash = "";
+  goTo(phone.matches ? "" : "#leads");
 }
 
 // ---------- logging a call ----------
@@ -258,9 +317,7 @@ function sameAsSaved(call, body) {
   return call.outcome === body.outcome && call.notes === body.notes && time(call.follow_up_at) === time(body.follow_up_at);
 }
 
-async function saveCall(event) {
-  event.preventDefault();
-  const button = event.submitter || $("save-call");
+async function saveCall(button, thenNext) {
   const lead = currentLead;
   const draft = saveDraft();
   const body = {
@@ -272,9 +329,8 @@ async function saveCall(event) {
   // The caller may open another lead while this is saving. Then leave that lead's form alone.
   const stillOpen = () => currentLead?.id === lead.id;
 
-  $("log-error").textContent = "";
-  $("log-fields").disabled = true; // no double click, and no edits that would miss this save
-  setBusy(button, "Saving…");
+  $("save-error").textContent = "";
+  setSaving(button);
 
   let saved = null;
   let error = "Not saved. Your notes are kept.";
@@ -293,10 +349,9 @@ async function saveCall(event) {
       $("page-status").textContent = `The call for ${lead.name} was not saved. Open the lead to retry.`;
       return;
     }
-    $("log-fields").disabled = false;
-    setBusy(button);
+    setSaving(null);
     button.textContent = "Retry";
-    $("log-error").textContent = error;
+    $("save-error").textContent = error;
     button.focus();
     return;
   }
@@ -313,13 +368,13 @@ async function saveCall(event) {
     return;
   }
   loadNumber++; // a history request still on its way is now out of date
+  callSaved = true;
   renderLead(saved);
-  if (button.id === "save-next" && !edited) {
+  if (thenNext && !edited) {
     await refreshLists(); // the form stays busy until the next lead replaces it
     if (stillOpen()) goToNext();
     return;
   }
-  $("log-fields").disabled = false;
   showDraft(edited ? readDraft(lead.id) : null);
   if (edited) {
     $("draft-notice").textContent =
@@ -334,8 +389,9 @@ async function saveCall(event) {
 
 // The review step takes the place of the log form, so there is one thing to do at a time.
 function showReviewForm(open) {
-  $("review-form").hidden = !open;
-  $("log-form").hidden = open;
+  for (const id of ["review-form", "skip-review", "save-review"]) $(id).hidden = !open;
+  for (const id of ["log-form", "save-call", "save-next"]) $(id).hidden = open;
+  $("save-error").textContent = "";
 }
 
 function openReview(call) {
@@ -343,12 +399,11 @@ function openReview(call) {
   $("review-form").reset();
   showReviewForm(true);
   $("review-notes").textContent = call.notes ? `Notes: ${call.notes}` : "No notes were written for this call.";
-  $("review-error").textContent = "";
+  setSaving(null);
   $("ai-message").textContent = "";
   $("ai-message").classList.remove("failed");
   $("ai-badge").hidden = true;
   setBusy($("get-ai"));
-  $("get-ai").textContent = "Get AI suggestion";
   $("final-next-date").min = istInputValue(new Date()).slice(0, 10);
   for (const [id, field] of Object.entries(REVIEW_FIELDS)) {
     $(id).value = call[`final_${field}`] || "";
@@ -359,7 +414,8 @@ function openReview(call) {
     aiValues = Object.fromEntries(Object.values(REVIEW_FIELDS).map((field) => [field, call[`ai_${field}`]]));
   }
   updateAiHints();
-  $("review-title").focus();
+  $("review-title").focus({ preventScroll: true });
+  $("review-form").scrollIntoView({ block: "nearest" });
 }
 
 function closeReview() {
@@ -402,7 +458,7 @@ async function getSuggestion() {
     $("ai-message").classList.add("failed");
     $("ai-message").textContent =
       `AI unavailable (${result.error}). Your call notes are saved. Fill these in yourself or retry.`;
-    $("get-ai").textContent = "Retry AI";
+    $("get-ai").textContent = "Retry";
     return;
   }
   for (const [id, field] of Object.entries(REVIEW_FIELDS)) {
@@ -410,27 +466,23 @@ async function getSuggestion() {
   }
   aiValues = result.suggestion;
   updateAiHints();
-  $("get-ai").textContent = "Get AI suggestion";
   $("ai-message").textContent = result.note ? `${result.note}. Fill these in yourself.` : "";
   $("ai-badge").textContent = `${result.ai_status === "mock" ? "MOCK AI" : "AI suggestion"} · review before saving`;
   $("ai-badge").hidden = Boolean(result.note);
 }
 
-async function saveReview(event) {
-  event.preventDefault();
-  const button = event.submitter || $("save-review");
-  const moveOn = button.id === "review-next";
+async function saveReview(button, thenNext) {
   const call = reviewCall;
   const body = {};
   for (const [id, field] of Object.entries(REVIEW_FIELDS)) {
     body[`final_${field}`] = $(id).value.trim() || null;
   }
-  if (moveOn && !isReviewed(call) && !Object.values(body).some(Boolean)) {
+  if (thenNext && !isReviewed(call) && !Object.values(body).some(Boolean)) {
     goToNext(); // nothing was filled in, so there is no review to save
     return;
   }
-  $("review-error").textContent = "";
-  setBusy(button, "Saving…");
+  $("save-error").textContent = "";
+  setSaving(button);
   let lead = null;
   let error = "Review not saved. What you typed is still here. Try again.";
   try {
@@ -443,38 +495,53 @@ async function saveReview(event) {
   const stillOpen = () => reviewCall?.id === call.id;
 
   if (!lead) {
-    setBusy(button);
     if (stillOpen()) {
-      $("review-error").textContent = error;
+      setSaving(null);
+      button.textContent = "Retry";
+      $("save-error").textContent = error;
       button.focus();
     } else $("page-status").textContent = "A review was not saved. Open the lead to try again.";
     return;
   }
   showToast("Review saved.");
   if (!stillOpen()) {
-    setBusy(button);
     await refreshLists();
     return;
   }
   loadNumber++;
   renderLead(lead);
   reviewCall = lead.call_logs.find((c) => c.id === call.id); // now saved, so it is safe to leave
-  if (!moveOn) {
+  if (!thenNext) {
     closeReview();
+    setSaving(null);
     $("lead-name").focus();
   }
   await refreshLists();
-  setBusy(button);
-  if (moveOn && stillOpen()) goToNext();
+  if (thenNext && stillOpen()) goToNext(); // the buttons stay busy until the next lead replaces them
+}
+
+// Every save button and Ctrl+Enter come through here. It saves whichever form is showing.
+function save(button, thenNext) {
+  const form = $("review-form").hidden ? $("log-form") : $("review-form");
+  if (button.disabled || !form.reportValidity()) return; // the browser points at what is missing
+  if (form === $("review-form")) saveReview(button, thenNext);
+  else saveCall(button, thenNext);
 }
 
 // ---------- events ----------
 
 window.addEventListener("hashchange", openFromAddress);
+phone.addEventListener("change", () => { // the window was made wider or narrower
+  if (!currentLead) openFromAddress();
+});
 $("back").addEventListener("click", closeLead);
-$("next-lead").addEventListener("click", goToNext);
+$("skip-lead").addEventListener("click", goToNext);
+$("session-save").addEventListener("click", () => save($("session-save"), true));
+$("save-next").addEventListener("click", () => save($("save-next"), true));
+$("save-call").addEventListener("click", () => save($("save-call"), false));
+$("save-review").addEventListener("click", () => save($("save-review"), false));
 $("refresh").addEventListener("click", async () => {
-  setBusy($("refresh"), "Refreshing…");
+  setBusy($("refresh"), "Refresh");
   const id = currentLead?.id;
   const thisLoad = ++loadNumber;
   await refreshLists();
@@ -489,12 +556,13 @@ $("log-form").addEventListener("input", () => {
   $("draft-notice").textContent = "";
   saveDraft();
 });
-$("log-form").addEventListener("submit", saveCall);
 $("review-form").addEventListener("input", (event) => {
   event.target.dataset.edited = "yes";
   updateAiHints();
 });
-$("review-form").addEventListener("submit", saveReview);
+for (const form of ["log-form", "review-form"]) { // Enter in a field must not reload the page
+  $(form).addEventListener("submit", (event) => event.preventDefault());
+}
 $("get-ai").addEventListener("click", getSuggestion);
 $("skip-review").addEventListener("click", () => {
   closeReview();
@@ -502,5 +570,7 @@ $("skip-review").addEventListener("click", () => {
 });
 
 // First load. If the address already names a lead, both requests run together.
-refreshLists();
-if (window.location.hash) openFromAddress();
+openFromAddress();
+refreshLists().then(() => {
+  if (document.body.dataset.view === "lead" && !currentLead && queueLoaded && !window.location.hash) openTopOfQueue();
+});

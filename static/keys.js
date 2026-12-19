@@ -25,13 +25,12 @@ function chooseOutcome(value) {
   $(value === "call_back" ? "follow-up" : "notes").focus();
 }
 
-// Presses the main button of whichever form is showing.
+// First press saves the call. In the review that follows, it saves that and opens the next lead.
 function saveCurrentForm() {
   if (!currentLead) return;
-  const [form, button] = $("review-form").hidden
-    ? [$("log-form"), $("save-call")]
-    : [$("review-form"), $("review-next")];
-  if (!button.matches(":disabled")) form.requestSubmit(button);
+  const reviewing = !$("review-form").hidden;
+  if (reviewing && place) save($("session-save"), true);
+  else save($(reviewing ? "save-review" : "save-call"), false);
 }
 
 document.addEventListener("keydown", (event) => {
@@ -43,7 +42,7 @@ document.addEventListener("keydown", (event) => {
   }
   if (event.key === "Escape") {
     // The browser closes the help popover on Esc. Only close the lead when help is not open.
-    if (!$("help").matches(":popover-open") && !$("lead").hidden) closeLead();
+    if (!$("help").matches(":popover-open") && currentLead) closeLead();
     return;
   }
   if (isTyping(event.target) || event.ctrlKey || event.metaKey || event.altKey) return;

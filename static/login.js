@@ -7,6 +7,7 @@ document.getElementById("login-form").addEventListener("submit", async (e) => {
   const pin = document.getElementById("pin");
   err.textContent = "";
   button.disabled = true;
+  button.classList.add("busy");
   button.textContent = "Signing in…";
   try {
     const res = await fetch("/api/login", {
@@ -25,6 +26,7 @@ document.getElementById("login-form").addEventListener("submit", async (e) => {
     err.textContent = "No connection. Check your internet and try again.";
   }
   button.disabled = false;
+  button.classList.remove("busy");
   button.textContent = "Sign in";
   pin.select();
 });

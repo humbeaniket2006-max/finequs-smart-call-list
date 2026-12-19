@@ -7,13 +7,17 @@ const OUTCOMES = { answered: "Answered", no_answer: "No answer", call_back: "Cal
 const STATUSES = { new: "New", contacted: "Contacted", call_back: "Call back", interested: "Interested", not_interested: "Not interested" };
 const SOURCES = { website: "Website", facebook_ad: "Facebook ad", referral: "Referral", partner_dsa: "Partner DSA", walk_in: "Walk-in" };
 const INTERESTS = { hot: "Hot", warm: "Warm", cold: "Cold" };
-const TIERS = { 1: "Overdue", 2: "Due today", 3: "Hot", 4: "New", 5: "Warm", 6: "Retry", 7: "Cold", 8: "Cooling down" };
+const TIERS = { 1: "Overdue", 2: "Due today", 3: "Hot", 4: "New", 5: "Warm", 6: "Retry", 7: "Cold or no next step", 8: "Cooling down" };
 const OVERDUE = 1;
 const DUE_TODAY = 2;
 const COOLING_DOWN = 8;
+const phone = window.matchMedia("(max-width: 900px)"); // the same width as in style.css
 
 let allLeads = [];
 let queueItems = [];
+let excludedItems = [];
+let queueLoaded = false;
+let sort = { column: "rank", descending: false };
 
 // ---------- server ----------
 
@@ -59,13 +63,9 @@ function showToast(text) {
 
 // Disables a button and shows what it is doing. Call with no text to put it back.
 function setBusy(button, text) {
-  if (text) {
-    button.dataset.label ||= button.textContent;
-    button.textContent = text;
-  } else if (button.dataset.label) {
-    button.textContent = button.dataset.label;
-    delete button.dataset.label;
-  }
+  button.dataset.label ||= button.textContent; // the normal label, remembered the first time
+  button.textContent = text || button.dataset.label;
+  button.classList.toggle("busy", Boolean(text)); // adds the spinner
   button.disabled = Boolean(text);
 }
 
@@ -99,6 +99,10 @@ function istInputValue(date) {
   return new Date(date.getTime() + 5.5 * 3600 * 1000).toISOString().slice(0, 16);
 }
 
+function isToday(iso) {
+  return istInputValue(new Date(iso)).slice(0, 10) === istInputValue(new Date()).slice(0, 10);
+}
+
 // How far a time is from now, rounded down like the server does: "20m", "2h", "3 days"
 function distance(iso) {
   const minutes = Math.floor(Math.abs(new Date(iso) - Date.now()) / 60000);
@@ -110,12 +114,11 @@ function distance(iso) {
 
 // "in 2h · 4:47 PM", "in 1 day · Sun 20 Dec, 10:00 AM" or "3 days overdue · Wed 16 Dec, 11:59 AM"
 function formatFollowUp(iso) {
-  if (!iso) return "-";
+  if (!iso) return "";
   const date = new Date(iso);
   if (date < Date.now()) return `${distance(iso)} overdue · ${formatTime(iso)}`;
-  const today = istInputValue(date).slice(0, 10) === istInputValue(new Date()).slice(0, 10);
   const time = formatTime(iso);
-  return `in ${distance(iso)} · ${today ? time.split(", ")[1] : time}`;
+  return `in ${distance(iso)} · ${isToday(iso) ? time.split(", ")[1] : time}`;
 }
 
 function formatAgo(iso) {
@@ -132,7 +135,10 @@ function formatAmount(amount) {
 
 // The server's reason says either how late a call is or its time. This adds the other one.
 function extraTime(item) {
-  if (item.tier === OVERDUE) return ` · ${formatTime(item.follow_up_at).slice(4)}`; // no weekday, to fit one line
+  if (item.tier === OVERDUE) { // short, to fit one line: the time if it was today, otherwise the day
+    const [day, time] = formatTime(item.follow_up_at).split(", ");
+    return ` · ${isToday(item.follow_up_at) ? time : day.slice(4)}`; // without the weekday
+  }
   if (item.tier === DUE_TODAY) return ` · in ${distance(item.follow_up_at)}`;
   return "";
 }
@@ -146,70 +152,77 @@ function summaryLine(leadId) {
   return line;
 }
 
-function queueItem(item) {
-  // Tier 7 also holds leads that were contacted but have no interest recorded.
-  const label = item.tier === 7 && item.interest !== "cold" ? "Contacted" : TIERS[item.tier];
-  const draft = el("span", "badge draft", "Draft");
-  draft.dataset.draft = item.id; // shown and hidden by updateDraftMarks in lead.js
-  const button = el("button", `queue-item tier-${item.tier}`, null,
-    el("span", "rank", item.rank),
-    el("span", "queue-main", null,
-      el("span", "queue-head", null,
-        el("span", "queue-name", item.name), draft, el("span", `badge tier-badge-${item.tier}`, label)),
-      summaryLine(item.id),
-      el("span", "", null, el("span", "reason", item.reason), el("span", "extra-time", extraTime(item))),
-      el("span", "queue-facts", `${formatAmount(item.loan_amount_inr)} · ${item.phone_masked}`)));
+// A row in "Call next" or "Not in queue". Both can be the open lead.
+function leadButton(item, className, ...children) {
+  const button = el("button", `row ${className}`, null, ...children);
   button.type = "button";
   button.dataset.id = item.id;
   button.addEventListener("click", () => goToLead(item.id));
-  return el("li", "", null, button);
+  return button;
 }
 
-function excludedItem(item) {
-  const button = el("button", "link", item.name);
-  button.type = "button";
-  button.addEventListener("click", () => goToLead(item.id));
-  return el("li", "", null, button, el("span", "muted", item.reason));
+function queueRow(item) {
+  const draft = el("span", "draft-dot", null, el("span", "visually-hidden", "Unsaved draft"));
+  draft.title = "Unsaved draft";
+  draft.dataset.draft = item.id; // shown and hidden by updateDraftMarks in lead.js
+  const reason = el("span", "reason", item.reason + extraTime(item));
+  reason.title = reason.textContent;
+  return el("li", "", null, leadButton(item, `queue-item tier-${item.tier}`,
+    el("span", "rank", item.rank),
+    el("span", "row-name", null, el("span", "cut", item.name), draft),
+    el("span", "row-amount", formatAmount(item.loan_amount_inr)),
+    summaryLine(item.id),
+    reason,
+    el("span", "row-phone", item.phone_masked)));
 }
 
-function queueButton(id) {
-  return document.querySelector(`.queue-item[data-id="${id}"]`);
+// One heading and list per tier, such as "Overdue 3". The server already sorted by tier.
+function queueGroup(tier) {
+  const items = queueItems.filter((item) => item.tier === tier);
+  const heading = el("h3", "group-head", `${TIERS[tier]} `, el("span", "muted", items.length));
+  return el("section", "", null, heading, el("ol", "", null, ...items.map(queueRow)));
 }
 
-// Highlights the open lead in the queue and keeps it in view.
-function markSelected(id) {
-  document.querySelector(".queue-item[aria-current]")?.removeAttribute("aria-current");
-  const button = id ? queueButton(id) : null;
-  button?.setAttribute("aria-current", "true");
-  button?.scrollIntoView({ block: "nearest" });
+function rowFor(id) {
+  return document.querySelector(`.row[data-id="${id}"]`);
+}
+
+// Marks the open lead, and only that one, and keeps it in view.
+function markSelected() {
+  document.querySelector(".row[aria-current]")?.removeAttribute("aria-current");
+  const row = currentLead && rowFor(currentLead.id);
+  row?.setAttribute("aria-current", "true");
+  row?.scrollIntoView({ block: "nearest" });
 }
 
 // After a save, slides each lead from its old place to its new one, so the caller sees where it went.
 function animateMoves(oldTops) {
   if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-  for (const button of document.querySelectorAll(".queue-item")) {
-    const moved = oldTops.get(button.dataset.id) - button.offsetTop; // NaN for a lead that is new here
+  for (const row of document.querySelectorAll(".queue-item")) {
+    const moved = oldTops.get(row.dataset.id) - row.offsetTop; // NaN for a lead that is new here
     if (!moved) continue;
-    button.animate([{ transform: `translateY(${moved}px)` }, { transform: "none" }], { duration: 200, easing: "ease-out" });
+    row.animate([{ transform: `translateY(${moved}px)` }, { transform: "none" }], { duration: 200, easing: "ease-out" });
   }
 }
 
 function renderQueue({ queue, excluded }) {
-  const oldTops = new Map([...document.querySelectorAll(".queue-item")].map((b) => [b.dataset.id, b.offsetTop]));
+  const oldTops = new Map([...document.querySelectorAll(".queue-item")].map((row) => [row.dataset.id, row.offsetTop]));
   const focusedId = document.activeElement?.dataset.id; // redrawing would lose the keyboard position
   queueItems = queue;
+  excludedItems = excluded;
+  queueLoaded = true;
   const overdue = queue.filter((item) => item.tier === OVERDUE).length;
   $("counts").textContent = `${queue.length} to call · ${overdue} overdue`;
-  $("queue").replaceChildren(...queue.map(queueItem));
-  if (!queue.length) $("queue").append(el("li", "empty", "Queue clear. Nice work."));
+  $("queue").replaceChildren(...[...new Set(queue.map((item) => item.tier))].map(queueGroup));
+  if (!queue.length) $("queue").append(el("p", "empty", "Queue clear."));
   $("queue").removeAttribute("aria-busy");
   $("excluded-title").textContent = `Not in queue (${excluded.length})`;
-  $("excluded").replaceChildren(...excluded.map(excludedItem));
+  $("excluded").replaceChildren(...excluded.map((item) => el("li", "", null,
+    leadButton(item, "", el("span", "cut", item.name), el("span", "muted", item.reason)))));
   animateMoves(oldTops);
   updateDraftMarks();
-  markSelected(currentLead?.id);
-  updateLeadNav();
-  if (focusedId) queueButton(focusedId)?.focus();
+  markSelected();
+  if (focusedId) rowFor(focusedId)?.focus();
 }
 
 // The next lead to call. After a call is saved, the open lead is cooling down or gone from the
@@ -221,47 +234,54 @@ function nextItem() {
   return (skipping && queueItems.slice(here + 1).find(callable)) || queueItems.find(callable);
 }
 
-// The line above an open lead: where it is, and which lead comes next.
-function updateLeadNav() {
-  const place = queueItems.find((item) => item.id === currentLead?.id);
-  if (currentLead) {
-    $("crumb").replaceChildren(
-      el("span", "muted", place ? "Call next > " : "All leads > "),
-      el("strong", "", place ? `${currentLead.name} (#${place.rank})` : currentLead.name));
-  }
-  const next = nextItem();
-  $("next-lead").textContent = next ? `Next: ${next.name}` : "Queue clear";
-  $("next-lead").disabled = !next;
-}
-
 function goToNext() {
   const next = nextItem();
-  if (next) {
-    goToLead(next.id);
-  } else {
-    showToast("Queue clear. Nice work.");
-    closeLead();
-  }
+  if (next) goToLead(next.id);
+  else goTo(""); // shows "Queue clear."
 }
 
 // ---------- leads table ----------
 
+function statusLabel(lead) {
+  return lead.opted_out ? "Opted out" : STATUSES[lead.status];
+}
+
+// What each column sorts by. An empty value always goes last.
+const SORT_BY = {
+  rank: (lead) => queueItems.find((item) => item.id === lead.id)?.rank,
+  name: (lead) => lead.name,
+  phone: (lead) => lead.phone_masked,
+  amount: (lead) => lead.loan_amount_inr,
+  source: (lead) => SOURCES[lead.source],
+  status: statusLabel,
+  interest: (lead) => ({ hot: 1, warm: 2, cold: 3 })[lead.interest],
+  follow_up: (lead) => lead.follow_up_at,
+};
+
+function compareLeads(a, b) {
+  const [x, y] = [SORT_BY[sort.column](a), SORT_BY[sort.column](b)];
+  if (!x || !y) return x ? -1 : y ? 1 : 0;
+  const order = x < y ? -1 : x > y ? 1 : 0;
+  return sort.descending ? -order : order;
+}
+
 function leadRow(lead) {
   const name = el("button", "link", lead.name);
   name.type = "button"; // a real button, so rows can be opened from the keyboard
-  const cells = [
-    ["Phone", lead.phone_masked, "nowrap"],
-    ["Amount", formatAmount(lead.loan_amount_inr), "nowrap"],
-    ["Source", SOURCES[lead.source]],
-    ["Status", STATUSES[lead.status] + (lead.opted_out ? " (opted out)" : "")],
-    ["Interest", INTERESTS[lead.interest] || "-"],
-    ["Follow-up", formatFollowUp(lead.follow_up_at), "follow-up"],
-  ].map(([label, text, className]) => {
-    const cell = el("td", className, text);
-    cell.dataset.label = label; // shown by CSS on small screens, where the header row is hidden
-    return cell;
-  });
-  const row = el("tr", "", null, el("td", "", null, name, summaryLine(lead.id)), ...cells);
+  const cell = (label, text, className) => {
+    const node = el("td", className, text);
+    node.dataset.label = label; // shown by CSS on small screens, where the header row is hidden
+    return node;
+  };
+  const row = el("tr", "", null,
+    cell("Queue", SORT_BY.rank(lead), "muted"),
+    el("td", "name-cell", null, name, summaryLine(lead.id)),
+    cell("Phone", lead.phone_masked, "nowrap"),
+    cell("Amount", formatAmount(lead.loan_amount_inr), "num"),
+    cell("Source", SOURCES[lead.source], "nowrap"),
+    cell("Status", statusLabel(lead), lead.opted_out ? "opted-out" : ""),
+    cell("Interest", INTERESTS[lead.interest], lead.interest),
+    cell("Follow-up", formatFollowUp(lead.follow_up_at)));
   row.addEventListener("click", () => goToLead(lead.id));
   return row;
 }
@@ -269,11 +289,22 @@ function leadRow(lead) {
 function renderLeads() {
   const search = $("search").value.trim().toLowerCase();
   const status = $("status-filter").value;
-  const shown = allLeads.filter(
-    (lead) => lead.name.toLowerCase().includes(search) && (!status || lead.status === status));
+  const shown = allLeads.filter((lead) => lead.name.toLowerCase().includes(search)
+    && (!status || (lead.opted_out ? "opted_out" : lead.status) === status)).sort(compareLeads);
   $("leads-body").replaceChildren(...shown.map(leadRow));
   $("leads-body").removeAttribute("aria-busy");
+  $("leads-count").textContent = `${shown.length} of ${allLeads.length}`;
   $("no-leads").hidden = shown.length > 0;
+}
+
+function sortBy(column) {
+  sort = { column, descending: sort.column === column && !sort.descending };
+  for (const button of document.querySelectorAll("[data-sort]")) {
+    const head = button.parentElement;
+    if (button.dataset.sort === column) head.setAttribute("aria-sort", sort.descending ? "descending" : "ascending");
+    else head.removeAttribute("aria-sort");
+  }
+  renderLeads();
 }
 
 // ---------- loading ----------
@@ -285,37 +316,42 @@ async function refreshLists() {
     allLeads = leads;
     renderQueue(queue);
     renderLeads();
+    renderPlace();
     $("page-status").textContent = "";
   } catch {
     $("page-status").textContent = "Could not load the latest list. Check your connection and press Refresh.";
-    if (!allLeads.length) { // first load: stop the loading placeholders
-      $("queue").replaceChildren(el("li", "empty", "Not loaded."));
+    if (!queueLoaded) { // first load: stop the loading placeholders
+      $("queue").replaceChildren(el("p", "empty", "Not loaded"));
       $("leads-body").replaceChildren();
+      if (!currentLead) showLeadPart("lead-empty", "Not loaded");
     }
   }
 }
 
-// The open lead is kept in the address (#lead-5), so a page refresh and the browser's
-// Back button both work. lead.js listens for the change.
+// ---------- moving around ----------
+// The address says what is open: #lead-5, #leads, or nothing for the top of the queue. So a page
+// refresh and the browser's Back button both work. openFromAddress in lead.js reacts to changes.
+
+function goTo(hash) {
+  if (reviewIsSafe()) window.location.hash = hash;
+}
+
 function goToLead(id) {
-  if (reviewIsSafe()) window.location.hash = `lead-${id}`;
+  goTo(`#lead-${id}`);
 }
 
-// On a phone, shows either the queue or the table. Wider screens always show both.
-function showList(name) {
-  document.body.classList.toggle("show-leads", name === "leads");
-  $("show-queue").setAttribute("aria-pressed", name === "queue");
-  $("show-leads").setAttribute("aria-pressed", name === "leads");
-}
-
-$("show-queue").addEventListener("click", () => showList("queue"));
-$("show-leads").addEventListener("click", () => showList("leads"));
+$("show-queue").addEventListener("click", () => goTo(""));
+$("show-leads").addEventListener("click", () => goTo("#leads"));
+$("tab-lead").addEventListener("click", () => goTo(lastLeadId ? `#lead-${lastLeadId}` : ""));
+$("tab-leads").addEventListener("click", () => goTo("#leads"));
 $("search").addEventListener("input", () => {
   renderLeads();
-  showList("leads");
-  if (currentLead) closeLead(); // the results are in the table, behind the open lead
+  if (document.body.dataset.view !== "leads") goTo("#leads"); // the results are in this table
 });
 $("status-filter").addEventListener("change", renderLeads);
+for (const button of document.querySelectorAll("[data-sort]")) {
+  button.addEventListener("click", () => sortBy(button.dataset.sort));
+}
 $("logout").addEventListener("click", async () => {
   setBusy($("logout"), "Logging out…");
   try {

@@ -33,6 +33,16 @@ BASE_URL=http://127.0.0.1:8000 APP_PIN=xxxx python scripts/smoke_live.py
 | AI_MODE | `live`, `mock` (labelled MOCK AI) or `fail` (always errors, to show the failure path) |
 | APP_ENV | `local`, `test` or `production` |
 
+## Deploy
+The app runs on Render's free tier from `render.yaml`.
+
+1. In Render: **New > Blueprint**, then pick this repo.
+2. Fill in `APP_PIN` (8+ characters), `DATABASE_URL` and `GEMINI_API_KEY`. Render generates `SESSION_SECRET` itself (44 characters, above the 32 the app needs).
+3. Deploy. Later pushes to `main` deploy automatically.
+
+- **First load can take about a minute.** The free tier sleeps after 15 minutes without traffic.
+- **Before a demo,** run `python -m scripts.seed` locally, with the same `DATABASE_URL`, so "overdue" and "due today" are current. This wipes all leads and call logs first.
+
 ## Security
 - Row Level Security is on for `leads` and `call_logs` with no policies, and all access is revoked from Supabase's `anon` and `authenticated` roles, so Supabase's public API key cannot read or change the data.
 

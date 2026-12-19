@@ -10,6 +10,6 @@
 <g transform="matrix(1.25 0 0 1.25 -276 -317)" fill="none" stroke-linecap="round" stroke-linejoin="round">
   <path fill="#1d5bbf" d="M381 404c-31 14-38 36-36 66 5 90 105 195 195 199 30 0 48-14 58-32l-87-52c-9 11-19 12-29 6-27-16-50-43-64-69-5-12 0-19 9-29z"/>
   <path fill="#3b7be0" d="m381 404 46 89c13-8 25-15 19-33l-26-52c-8-13-23-14-39-4zM511 585l87 52c8-12 13-25 2-37l-52-31c-13-6-24 1-37 16z"/>
-  <path stroke="#1d5bbf" stroke-width="42" d="m506 460 35 36 84-91"/>
+  <path stroke="#17693d" stroke-width="42" d="m506 460 35 36 84-91"/>
 </g>
 </svg>

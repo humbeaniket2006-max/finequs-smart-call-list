@@ -370,7 +370,7 @@ async function saveCall(button, thenNext) {
   if (edited) writeDraft(lead.id, { ...draft, client_request_id: crypto.randomUUID() });
   else localStorage.removeItem(draftKey(lead.id));
   const retried = failedSaves.delete(lead.id);
-  if (!edited) showToast(retried ? `Retry worked. Call saved for ${lead.name}.` : `Call saved for ${lead.name}.`);
+  if (!edited) showToast(`${retried ? "Saved on retry" : "Saved"} · ${lead.name}`);
 
   if (!stillOpen()) {
     await refreshLists();
@@ -380,6 +380,8 @@ async function saveCall(button, thenNext) {
   callSaved = true;
   justSaved = { id: lead.id, outcome: call.outcome };
   renderLead(saved);
+  // Just called, so it is not next. The refresh puts it back where the server ranks it.
+  queueItems = queueItems.filter((item) => item.id !== lead.id);
   const refreshed = refreshLists();
   if (edited) {
     showDraft(readDraft(lead.id));
@@ -387,15 +389,19 @@ async function saveCall(button, thenNext) {
       "Your first try was already saved, without your later edits. They are kept here: save again to log them as another call.";
     return;
   }
-  await showSaved(button);
-  if (thenNext) await refreshed; // the form stays off until the next lead replaces it
-  if (!stillOpen()) return;
   if (thenNext) {
-    goToNext();
+    await openNextAfterSave(refreshed, stillOpen);
   } else {
     showDraft(null);
     openReview(call);
   }
+}
+
+// Opens the next lead at once from the queue already on screen, while the fresh one loads.
+// Only waits for the fresh queue if the old one has nobody left to call.
+async function openNextAfterSave(refreshed, stillOpen) {
+  if (!nextItem()) await refreshed;
+  if (stillOpen()) goToNext();
 }
 
 // ---------- AI suggestion and review ----------
@@ -521,7 +527,7 @@ async function saveReview(button, thenNext) {
     } else $("page-status").textContent = "A review was not saved. Open the lead to try again.";
     return;
   }
-  showToast("Review saved.");
+  showToast(`Review saved · ${lead.name}`);
   if (!stillOpen()) {
     await refreshLists();
     return;
@@ -530,11 +536,8 @@ async function saveReview(button, thenNext) {
   renderLead(lead);
   reviewCall = lead.call_logs.find((c) => c.id === call.id); // now saved, so it is safe to leave
   const refreshed = refreshLists();
-  await showSaved(button);
-  if (thenNext) await refreshed; // the buttons stay off until the next lead replaces them
-  if (!stillOpen()) return;
   if (thenNext) {
-    goToNext();
+    await openNextAfterSave(refreshed, stillOpen);
   } else {
     closeReview();
     setSaving(null);
@@ -592,14 +595,6 @@ for (const form of ["log-form", "review-form"]) { // Enter in a field must not r
 }
 $("get-ai").addEventListener("click", () => getSuggestion($("get-ai")));
 $("ai-retry").addEventListener("click", () => getSuggestion($("ai-retry")));
-$("copy-phone").addEventListener("click", async () => {
-  try {
-    await navigator.clipboard.writeText(currentLead.phone_masked);
-    showToast("Number copied");
-  } catch {
-    $("page-status").textContent = "Could not copy. The browser did not allow it.";
-  }
-});
 $("skip-review").addEventListener("click", () => {
   closeReview();
   $("lead-name").focus();

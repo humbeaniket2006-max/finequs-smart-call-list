@@ -22,6 +22,7 @@ let allLeads = [];
 let queueItems = [];
 let excludedItems = [];
 let queueLoaded = false;
+let refreshNumber = 0; // goes up with every refresh, so a slow, older answer cannot replace a newer one
 let justSaved = null; // { id, outcome } of the last saved call, so its row can flash once
 let sort = { column: "rank", descending: false };
 
@@ -103,15 +104,7 @@ function setLabel(button, text) {
 function setBusy(button, text) {
   setLabel(button, text || button.dataset.label || button.querySelector(".label").textContent);
   button.classList.toggle("busy", Boolean(text)); // swaps the icon for a spinner
-  button.classList.remove("done");
   button.disabled = Boolean(text);
-}
-
-// Shows a tick and "Saved" for a moment, so the caller sees it worked before the screen moves on.
-function showSaved(button) {
-  setLabel(button, "Saved");
-  button.classList.replace("busy", "done");
-  return new Promise((resolve) => setTimeout(resolve, 600));
 }
 
 // ---------- motion ----------
@@ -243,8 +236,8 @@ function queueRow(item) {
     el("span", "extra", item.tier === OVERDUE ? "" : extraTime(item)));
   reason.title = item.reason + extraTime(item);
   return el("li", "", null, leadButton(item, "queue-item",
+    el("span", "row-rank", null, el("span", "visually-hidden", "Number "), item.rank),
     avatar(item),
-    el("span", "visually-hidden", `Number ${item.rank}.`),
     el("span", "row-name", null, el("span", "cut", item.name), draft),
     el("span", "row-amount", formatAmount(item.loan_amount_inr)),
     reason,
@@ -419,14 +412,17 @@ function sortBy(column) {
 
 // Reloads both lists. Reports its own errors, so a failed refresh never looks like a failed save.
 async function refreshLists() {
+  const thisRefresh = ++refreshNumber;
   try {
     const [queue, leads] = await Promise.all([getJson("/api/queue"), getJson("/api/leads")]);
+    if (thisRefresh !== refreshNumber) return; // a newer refresh has started, so this answer is old
     allLeads = leads;
     renderQueue(queue);
     renderLeads();
     renderPlace();
     $("page-status").textContent = "";
   } catch {
+    if (thisRefresh !== refreshNumber) return;
     $("page-status").textContent = "Could not load the latest list. Check your connection and press Refresh.";
     if (!queueLoaded) { // first load: stop the loading placeholders
       $("queue").replaceChildren(el("p", "empty", "Not loaded"));

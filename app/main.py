@@ -14,6 +14,7 @@ from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from app.auth import SettingsDep, has_valid_session, require_session
 from app.auth import router as auth_router
 from app.config import get_settings
+from app.routers.ai import router as ai_router
 from app.routers.calls import router as calls_router
 from app.routers.leads import router as leads_router
 
@@ -66,6 +67,7 @@ def create_app() -> FastAPI:
     # Protected feature routers
     app.include_router(leads_router, dependencies=[Depends(require_session)])
     app.include_router(calls_router, dependencies=[Depends(require_session)])
+    app.include_router(ai_router, dependencies=[Depends(require_session)])
 
     @app.get("/login")
     def login_page():

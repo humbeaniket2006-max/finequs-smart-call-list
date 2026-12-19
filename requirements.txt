@@ -1,8 +1,8 @@
-fastapi>=0.115
-uvicorn[standard]>=0.30
-pydantic>=2.7
-pydantic-settings>=2.3
-itsdangerous>=2.2
-sqlalchemy>=2.0
-psycopg[binary]>=3.2
-google-genai>=1.0
+fastapi==0.168.3
+uvicorn[standard]==0.54.0
+pydantic==2.13.5
+pydantic-settings==2.16.4
+itsdangerous==2.2.0
+sqlalchemy==2.1.10
+psycopg[binary]==3.3.10
+google-genai==3.12.0

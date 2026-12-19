@@ -1,12 +1,14 @@
 """Single-PIN auth with a signed, httpOnly session cookie.
 
 - PIN is compared in constant time.
-- Failed attempts are rate limited per IP (in memory; fine for one instance).
+- Failed attempts are rate limited per IP, with a global cap across all IPs
+  (in memory; fine for one instance).
 - require_session protects every data endpoint.
 """
 import hmac
 import time
 from collections import defaultdict, deque
+from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from itsdangerous import BadSignature, SignatureExpired, URLSafeTimedSerializer
@@ -15,11 +17,15 @@ from pydantic import BaseModel, Field
 from app.config import Settings, get_settings
 
 COOKIE_NAME = "fq_session"
-MAX_FAILED = 5
+MAX_FAILED = 5  # per IP
+MAX_FAILED_GLOBAL = 30  # all IPs together, so rotating IPs does not give unlimited guesses
 WINDOW_SECONDS = 300
 
 router = APIRouter(prefix="/api", tags=["auth"])
 _failed: dict[str, deque] = defaultdict(deque)
+_failed_global: deque = deque()
+
+SettingsDep = Annotated[Settings, Depends(get_settings)]
 
 
 class LoginBody(BaseModel):
@@ -31,15 +37,19 @@ def _serializer(settings: Settings) -> URLSafeTimedSerializer:
 
 
 def _client_ip(request: Request) -> str:
-    # Render sits behind a proxy; take the first forwarded hop if present.
-    fwd = request.headers.get("x-forwarded-for")
-    if fwd:
-        return fwd.split(",")[0].strip()
+    # Use the rightmost entry: the proxy in front of us appends it. Everything to
+    # its left is sent by the client and can be faked. If the header is repeated,
+    # the last one holds the proxy's entry.
+    headers = request.headers.getlist("x-forwarded-for")
+    if headers:
+        ip = headers[-1].split(",")[-1].strip()
+        if ip:
+            return ip
     return request.client.host if request.client else "unknown"
 
 
-def _prune(ip: str) -> deque:
-    q = _failed[ip]
+def _prune(q: deque) -> deque:
+    """Drop attempts older than the window."""
     cutoff = time.monotonic() - WINDOW_SECONDS
     while q and q[0] < cutoff:
         q.popleft()
@@ -48,6 +58,7 @@ def _prune(ip: str) -> deque:
 
 def reset_rate_limits() -> None:
     _failed.clear()
+    _failed_global.clear()
 
 
 def has_valid_session(request: Request, settings: Settings) -> bool:
@@ -61,23 +72,28 @@ def has_valid_session(request: Request, settings: Settings) -> bool:
     return data == {"ok": True}
 
 
-def require_session(request: Request, settings: Settings = Depends(get_settings)) -> None:
+def require_session(request: Request, settings: SettingsDep) -> None:
     if not has_valid_session(request, settings):
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Not authenticated")
 
 
 @router.post("/login")
-def login(body: LoginBody, request: Request, response: Response, settings: Settings = Depends(get_settings)):
-    ip = _client_ip(request)
-    q = _prune(ip)
+def login(body: LoginBody, request: Request, response: Response, settings: SettingsDep):
+    too_many = HTTPException(status_code=429, detail="Too many attempts. Try again in a few minutes.")
+    # Global cap first, so a blocked request never adds a new IP to _failed.
+    if len(_prune(_failed_global)) >= MAX_FAILED_GLOBAL:
+        raise too_many
+    q = _prune(_failed[_client_ip(request)])
     if len(q) >= MAX_FAILED:
-        raise HTTPException(status_code=429, detail="Too many attempts. Try again in a few minutes.")
+        raise too_many
 
     if not hmac.compare_digest(body.pin.encode(), settings.APP_PIN.encode()):
-        q.append(time.monotonic())
+        now = time.monotonic()
+        q.append(now)
+        _failed_global.append(now)
         raise HTTPException(status_code=401, detail="Wrong PIN")
 
-    q.clear()
+    q.clear()  # the global count is kept on purpose
     token = _serializer(settings).dumps({"ok": True})
     response.set_cookie(
         COOKIE_NAME,

@@ -23,13 +23,18 @@ BASE_URL=http://127.0.0.1:8000 APP_PIN=xxxx python scripts/smoke_live.py
 ## Environment variables
 | Name | Purpose |
 |---|---|
-| APP_PIN | Single login PIN |
+| APP_PIN | Single login PIN (8+ characters) |
 | SESSION_SECRET | Signs the session cookie (32+ chars) |
 | DATABASE_URL | Supabase Postgres session pooler URL |
 | GEMINI_API_KEY | Gemini API key (server only) |
 | GEMINI_MODEL | Defaults to gemini-2.5-flash |
 | AI_MODE | `live` or `mock` |
 | APP_ENV | `local`, `test` or `production` |
+
+## Known limitations
+- **Logout does not revoke the session on the server.** Sessions are signed cookies with no server-side record. Logging out clears the cookie in that browser, but a copied cookie keeps working until it expires (12 hours). Changing SESSION_SECRET ends all sessions at once.
+- **Failed logins can lock everyone out for a few minutes.** Login stops after 5 failed attempts per IP, or 30 across all IPs, within 5 minutes. The global cap stops someone guessing the PIN from many IPs. The trade-off is that an attacker can use it to block new logins, including with the correct PIN. Existing sessions keep working.
+- **Login limits are held in memory.** They reset when the app restarts and assume a single instance.
 
 ## Note for reviewers
 To be written: ranking logic, architecture diagram, AI integration and failure handling, trade-offs, AI tools used, known limitations, next steps.

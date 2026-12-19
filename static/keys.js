@@ -29,8 +29,7 @@ function chooseOutcome(value) {
 function saveCurrentForm() {
   if (!currentLead) return;
   const reviewing = !$("review-form").hidden;
-  if (reviewing && place) save($("session-save"), true);
-  else save($(reviewing ? "save-review" : "save-call"), false);
+  save($(reviewing ? "save-next" : "save-call"), reviewing);
 }
 
 document.addEventListener("keydown", (event) => {

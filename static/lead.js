@@ -14,7 +14,7 @@ const REVIEW_FIELDS = { // input id -> name used by the API, without its ai_ or 
   "final-next-action": "next_action",
   "final-next-date": "next_date",
 };
-const SAVE_BUTTONS = ["session-save", "save-call", "save-next", "save-review"];
+const SAVE_BUTTONS = ["save-call", "save-next", "save-review"];
 const FIELD_LABELS = { summary: "Summary", interest: "Interest", next_action: "Next action", next_date: "Next date" };
 
 // The message to show for a 4xx answer. The server explains what to fix in `detail`.
@@ -390,7 +390,7 @@ async function saveCall(button, thenNext) {
 // The review step takes the place of the log form, so there is one thing to do at a time.
 function showReviewForm(open) {
   for (const id of ["review-form", "skip-review", "save-review"]) $(id).hidden = !open;
-  for (const id of ["log-form", "save-call", "save-next"]) $(id).hidden = open;
+  for (const id of ["log-form", "save-call"]) $(id).hidden = open; // "Save & next" works for both
   $("save-error").textContent = "";
 }
 
@@ -530,13 +530,17 @@ function save(button, thenNext) {
 
 // ---------- events ----------
 
-window.addEventListener("hashchange", openFromAddress);
+window.addEventListener("hashchange", () => {
+  // The browser's Back button, or an edited address, has already moved. If that would lose review
+  // text, put the open lead's address back. pushState does not fire hashchange again.
+  if (reviewIsSafe()) openFromAddress();
+  else window.history.pushState(null, "", `#lead-${currentLead.id}`);
+});
 phone.addEventListener("change", () => { // the window was made wider or narrower
   if (!currentLead) openFromAddress();
 });
 $("back").addEventListener("click", closeLead);
 $("skip-lead").addEventListener("click", goToNext);
-$("session-save").addEventListener("click", () => save($("session-save"), true));
 $("save-next").addEventListener("click", () => save($("save-next"), true));
 $("save-call").addEventListener("click", () => save($("save-call"), false));
 $("save-review").addEventListener("click", () => save($("save-review"), false));

@@ -303,7 +303,7 @@ kbd { display: inline-block; min-width: 20px; padding: 0 var(--s1); font: 600 12
   .action-bar { flex-wrap: wrap; padding: var(--s2) var(--s3); }
   .action-bar .error:not(:empty) { width: 100%; }
   .action-bar .error:empty { display: none; }
-  .action-bar .save { flex: 1; }
+  .action-bar .save { flex: 1; min-width: 104px; padding: 0 var(--s2); }
   .toasts { left: var(--s3); right: var(--s3); bottom: 72px; } /* no room in the bar */
   #call-next .pane-head { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); } /* the switch above already says it, so this is only for screen readers */
 

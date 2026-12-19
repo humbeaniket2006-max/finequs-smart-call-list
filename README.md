@@ -6,6 +6,10 @@
 
 PIN shared privately. Free hosting: the first load can take up to a minute.
 
+![Demo: overdue call-back first, not-in-queue reasons, logging a call, live Gemini suggestion corrected by the caller, then the next lead](docs/media/demo.gif)
+
+Recorded on the live site, 19 Dec 2026. The AI suggestion is real Gemini output.
+
 ## The problem
 A telecaller works through people who asked about a loan. Calls go unanswered, notes get scattered and promised call-backs are missed.
 

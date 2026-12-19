@@ -10,6 +10,8 @@ python -m venv .venv
 source .venv/bin/activate        # Windows: .venv\Scripts\activate
 pip install -r requirements-dev.txt
 cp .env.example .env             # fill in values
+python -m scripts.init_db        # create tables
+python -m scripts.seed           # WARNING: wipes leads and call logs, then adds 32 fictional leads
 uvicorn app.main:app --reload
 ```
 Open http://127.0.0.1:8000 and enter the PIN.

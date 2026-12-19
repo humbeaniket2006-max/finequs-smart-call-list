@@ -14,6 +14,7 @@ from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from app.auth import SettingsDep, has_valid_session, require_session
 from app.auth import router as auth_router
 from app.config import get_settings
+from app.routers.leads import router as leads_router
 
 STATIC_DIR = Path(__file__).resolve().parent.parent / "static"
 STATIC_NAME = re.compile(r"[A-Za-z0-9._-]{1,100}")
@@ -61,8 +62,8 @@ def create_app() -> FastAPI:
     def me():
         return {"authenticated": True}
 
-    # Protected feature routers go here, e.g.:
-    # app.include_router(leads_router, dependencies=[Depends(require_session)])
+    # Protected feature routers
+    app.include_router(leads_router, dependencies=[Depends(require_session)])
 
     @app.get("/login")
     def login_page():

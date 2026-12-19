@@ -1,4 +1,4 @@
-"""Static checks on the page. Behaviour is checked by hand in a browser."""
+"""Static checks on the page. Behaviour is checked in a real browser by tests/browser."""
 import re
 import struct
 from pathlib import Path
@@ -62,6 +62,15 @@ def test_scripts_never_build_html_from_text():
     for script in STATIC.glob("*.js"):
         code = script.read_text(encoding="utf-8")
         assert not re.search(r"innerHTML|outerHTML|insertAdjacentHTML|document\.write|\beval\(", code), script.name
+
+
+def test_all_motion_can_be_turned_off():
+    """CSS motion has one off switch, and animate() in app.js is the only way for a script to move things."""
+    css = (STATIC / "style.css").read_text(encoding="utf-8")
+    rule = css.split("@media (prefers-reduced-motion: reduce) {")[1]
+    assert "*, *::before, *::after, *::backdrop { animation: none !important; transition: none !important; }" in rule
+    scripts = "".join(file.read_text(encoding="utf-8") for file in STATIC.glob("*.js"))
+    assert scripts.count(".animate(") == 1
 
 
 def test_every_input_has_a_label():

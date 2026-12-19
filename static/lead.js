@@ -15,6 +15,10 @@ const REVIEW_FIELDS = { // input id -> name used by the API, without its ai_ or 
   "final-next-date": "next_date",
 };
 const SAVE_BUTTONS = ["save-call", "save-next", "save-review"];
+const CALL_SAVE_LABELS = { "save-call": "Save call", "save-next": "Save & next" };
+const HOLD_MS = 600; // the same time as the fill in style.css
+let holdTimer = null; // runs while a save button is held down
+let ignoreClick = false; // true after a hold has saved, until the next press
 const FIELD_LABELS = { summary: "Summary", interest: "Interest", next_action: "Next action", next_date: "Next date" };
 
 // The message to show for a 4xx answer. The server explains what to fix in `detail`.
@@ -91,23 +95,99 @@ function showDraft(draft) {
     $("notes").value = draft.notes;
     $("follow-up").value = draft.follow_up_at;
   }
-  toggleFollowUp();
+  showOutcome();
   updateDraftMarks();
 }
 
-// The call-back time is shown, and required, only for "Call back".
-function toggleFollowUp() {
-  const needed = document.querySelector("input[name=outcome]:checked")?.value === "call_back";
+function chosenOutcome() {
+  return document.querySelector("input[name=outcome]:checked")?.value;
+}
+
+// Makes the form match the chosen outcome. The call-back time is shown, and required, only for "Call back".
+function showOutcome() {
+  const needed = chosenOutcome() === "call_back";
   $("follow-up-row").hidden = !needed;
   $("follow-up").required = needed;
   $("follow-up").min = needed ? istInputValue(new Date()) : "";
+  slideHighlight(document.querySelector(".outcomes"));
+  showHoldLabels();
+}
+
+// ---------- hold to confirm ----------
+// "Not interested" takes a lead out of the queue for good, so its save button must be held down.
+
+function needsHold() {
+  return !$("log-form").hidden && chosenOutcome() === "not_interested";
+}
+
+function showHoldLabels() {
+  const hold = needsHold();
+  for (const [id, label] of Object.entries(CALL_SAVE_LABELS)) {
+    const button = $(id);
+    if (button.classList.contains("hold") === hold) continue; // leaves a "Retry" label alone
+    button.classList.toggle("hold", hold);
+    button.dataset.label = hold ? "Hold to save as not interested" : label;
+    button.title = hold && id === "save-next" ? "Then opens the next lead" : "";
+    setLabel(button, button.dataset.label);
+  }
+}
+
+function startHold(button, thenNext) {
+  if (button.disabled || holdTimer) return;
+  const lead = currentLead;
+  button.classList.add("holding"); // the CSS fills the button
+  holdTimer = setTimeout(() => {
+    stopHold(button);
+    if (currentLead !== lead || !needsHold()) return;
+    // Letting go of the mouse still sends a click. By then the next lead may be open.
+    ignoreClick = true;
+    save(button, thenNext, true);
+  }, HOLD_MS);
+}
+
+function stopHold(button) {
+  if (!button.classList.contains("holding")) return;
+  clearTimeout(holdTimer);
+  holdTimer = null;
+  button.classList.remove("holding");
+}
+
+function showHoldHint() {
+  showToast("Hold the button to confirm Not interested", "alert", "amber");
+}
+
+// A save button: a normal click saves, and a hold does when the outcome needs one.
+function connectSaveButton(button, thenNext) {
+  button.addEventListener("click", () => {
+    if (!ignoreClick) save(button, thenNext);
+  });
+  button.addEventListener("pointerdown", (event) => {
+    if (event.button === 0 && needsHold()) startHold(button, thenNext);
+  });
+  button.addEventListener("keydown", (event) => {
+    if (!["Enter", " "].includes(event.key) || event.ctrlKey || event.metaKey || !needsHold()) return;
+    event.preventDefault(); // no click, which would come at once for Enter
+    if (!event.repeat) startHold(button, thenNext);
+  });
+  button.addEventListener("keyup", () => {
+    if (holdTimer) showHoldHint(); // let go too early. A mouse gets the same hint from its click.
+    stopHold(button);
+  });
+  for (const type of ["pointerup", "pointerleave", "pointercancel", "blur"]) {
+    button.addEventListener(type, () => stopHold(button));
+  }
+  button.addEventListener("contextmenu", (event) => { // phones open a menu on a long press
+    if (needsHold()) event.preventDefault();
+  });
 }
 
 // ---------- showing a lead ----------
 
 // Shows one of the three parts of the lead view: skeleton, message, or the lead itself.
 function showLeadPart(id, message) {
-  for (const part of ["lead-skeleton", "lead-empty", "lead-content"]) $(part).hidden = part !== id;
+  for (const part of ["lead-empty", "lead-content"]) $(part).hidden = part !== id;
+  if (id === "lead-skeleton") showSkeleton(id);
+  else fadeSkeleton("lead-skeleton");
   $("lead-empty").textContent = message || "";
 }
 
@@ -204,20 +284,31 @@ function renderLead(lead) {
   $("lead-banner-text").textContent = banner;
   $("lead-banner").hidden = !banner;
 
-  const last = lead.call_logs?.[0];
-  $("last-call").hidden = !last;
-  if (last) {
-    $("last-call").replaceChildren(el("h3", "", "Last call"), callHeading(last),
-      el("p", "notes", last.notes || "No notes."));
-  }
   if (lead.call_logs) {
-    $("history").replaceChildren(...lead.call_logs.map((call, index) => historyEntry(call, index === 0)));
-    if (!lead.call_logs.length) $("history").append(el("li", "none", "No calls yet."));
+    showCalls(lead.call_logs);
   } else {
-    $("history").replaceChildren(el("li", "skeleton box"), el("li", "skeleton box"));
+    // Keeps the room for the last call, so the form below does not move when it arrives.
+    $("last-call").hidden = !lead.last_contacted_at;
+    $("last-call-body").replaceChildren();
+    $("history").replaceChildren();
+    showSkeleton("last-call-skeleton");
+    showSkeleton("history-skeleton");
   }
   updateDraftMarks();
   renderPlace();
+}
+
+function showCalls(calls) {
+  const last = calls[0];
+  $("last-call").hidden = !last;
+  if (last) {
+    $("last-call-body").replaceChildren(el("h3", "", "Last call"), callHeading(last),
+      el("p", "notes", last.notes || "No notes."));
+  }
+  $("history").replaceChildren(...calls.map((call, index) => historyEntry(call, index === 0)));
+  if (!last) $("history").append(el("li", "none", "No calls yet."));
+  fadeSkeleton("last-call-skeleton");
+  fadeSkeleton("history-skeleton");
 }
 
 // Shows the lead and gets its form ready.
@@ -245,6 +336,7 @@ function showView(view) {
   for (const [id, name] of [["show-queue", "queue"], ["show-leads", "leads"], ["tab-lead", "lead"], ["tab-leads", "leads"]]) {
     $(id).setAttribute("aria-pressed", view === name);
   }
+  for (const group of document.querySelectorAll(".tabs, .segments")) slideHighlight(group);
   $("crumb").replaceChildren();
 }
 
@@ -272,7 +364,8 @@ async function openFromAddress() {
   else showLeadPart("lead-skeleton");
   markSelected();
   try {
-    const lead = await getJson(`/api/leads/${id}`);
+    // On the first load, wait for the queue too. Its "Lead 5 of 28" bar would push the lead down later.
+    const [lead] = await Promise.all([getJson(`/api/leads/${id}`), firstLoad]);
     if (thisLoad !== loadNumber) return; // another lead was opened, or a save already showed newer data
     if (known) renderLead(lead);
     else startLead(lead);
@@ -280,6 +373,8 @@ async function openFromAddress() {
   } catch {
     if (thisLoad !== loadNumber) return;
     if (known) {
+      $("last-call").hidden = true;
+      fadeSkeleton("history-skeleton");
       $("history").replaceChildren(el("li", "none", "Could not load the history. Press Refresh. You can still log a call."));
     } else {
       closeLead();
@@ -359,7 +454,7 @@ async function saveCall(button, thenNext) {
       return;
     }
     setSaving(null);
-    setLabel(button, "Retry");
+    setLabel(button, needsHold() ? "Hold to retry" : "Retry");
     $("save-error").textContent = error;
     button.focus();
     return;
@@ -411,6 +506,7 @@ function showReviewForm(open) {
   for (const id of ["review-form", "skip-review", "save-review"]) $(id).hidden = !open;
   for (const id of ["log-form", "save-call"]) $(id).hidden = open; // "Save & next" works for both
   $("save-error").textContent = "";
+  showHoldLabels(); // a review never needs a hold
 }
 
 function openReview(call) {
@@ -422,9 +518,8 @@ function openReview(call) {
   $("ai-message").textContent = "";
   $("ai-failure").hidden = true;
   $("ai-badge").hidden = true;
-  $("get-ai").hidden = false;
-  setBusy($("get-ai"));
-  setBusy($("ai-retry"));
+  setAsking($("get-ai"), false);
+  setAsking($("ai-retry"), false);
   $("final-next-date").min = istInputValue(new Date()).slice(0, 10);
   for (const [id, field] of Object.entries(REVIEW_FIELDS)) {
     $(id).value = call[`final_${field}`] || "";
@@ -455,10 +550,28 @@ function updateAiHints() {
   }
 }
 
+// Turns the pressed button into a progress bar of the same width, and back. The save buttons stay on.
+function setAsking(button, asking) {
+  button.style.width = asking ? `${button.offsetWidth}px` : "";
+  button.classList.toggle("asking", asking); // a bar runs through it, as nobody knows how long this takes
+  setLabel(button, asking ? "Asking Gemini…" : button.dataset.label || button.querySelector(".label").textContent);
+  for (const id of ["get-ai", "ai-retry"]) $(id).disabled = asking; // one question at a time
+}
+
+// Fills the bar when the answer is here, or empties it if there is none.
+async function finishAsking(button, failed) {
+  const bar = button.querySelector(".fill");
+  const finish = animate(bar, [{ transform: getComputedStyle(bar).transform }, { transform: failed ? "scaleX(0)" : "scaleX(1)" }],
+    { fill: "forwards" });
+  if (!finish) return;
+  await new Promise((resolve) => setTimeout(resolve, 200));
+  finish.cancel();
+}
+
 // Runs only when the caller presses the button.
 async function getSuggestion(button) {
   const callId = reviewCall.id;
-  setBusy(button, "Asking AI…");
+  setAsking(button, true);
   $("ai-badge").hidden = true;
   $("ai-message").textContent = "";
   let result;
@@ -468,10 +581,12 @@ async function getSuggestion(button) {
   } catch {
     result = { ai_status: "failed", error: "no connection" };
   }
-  if (callId !== reviewCall?.id) return; // the step was closed or moved to another call
+  const moved = () => callId !== reviewCall?.id; // the step was closed or moved to another call
+  if (moved()) return;
   const failed = result.ai_status === "failed";
-  setBusy(button);
-  $("get-ai").hidden = failed; // the failure panel has its own Retry
+  await finishAsking(button, failed);
+  if (moved()) return;
+  setAsking(button, false);
   $("ai-failure").hidden = !failed;
   // Disabling the button dropped the keyboard focus. Unless the caller moved on, put it where they need it next.
   if (document.activeElement === document.body) $(failed ? "ai-retry" : "final-summary").focus();
@@ -546,9 +661,13 @@ async function saveReview(button, thenNext) {
 }
 
 // Every save button and Ctrl+Enter come through here. It saves whichever form is showing.
-function save(button, thenNext) {
+function save(button, thenNext, held = false) {
   const form = $("review-form").hidden ? $("log-form") : $("review-form");
   if (button.disabled || !form.reportValidity()) return; // the browser points at what is missing
+  if (needsHold() && !held) {
+    showHoldHint();
+    return;
+  }
   if (form === $("review-form")) saveReview(button, thenNext);
   else saveCall(button, thenNext);
 }
@@ -566,9 +685,15 @@ phone.addEventListener("change", () => { // the window was made wider or narrowe
 });
 $("back").addEventListener("click", closeLead);
 $("skip-lead").addEventListener("click", goToNext);
-$("save-next").addEventListener("click", () => save($("save-next"), true));
-$("save-call").addEventListener("click", () => save($("save-call"), false));
-$("save-review").addEventListener("click", () => save($("save-review"), false));
+connectSaveButton($("save-next"), true);
+connectSaveButton($("save-call"), false);
+connectSaveButton($("save-review"), false);
+// A new press. Listens before the buttons do ("true"), so the click that follows it counts again.
+for (const type of ["pointerdown", "keydown"]) {
+  window.addEventListener(type, (event) => {
+    if (!event.repeat) ignoreClick = false;
+  }, true);
+}
 $("refresh").addEventListener("click", async () => {
   setBusy($("refresh"), "Refresh");
   const id = currentLead?.id;
@@ -581,7 +706,7 @@ $("refresh").addEventListener("click", async () => {
   setBusy($("refresh"));
 });
 $("log-form").addEventListener("input", () => {
-  toggleFollowUp();
+  showOutcome();
   $("draft-notice").textContent = "";
   saveDraft();
 });
@@ -601,7 +726,8 @@ $("skip-review").addEventListener("click", () => {
 });
 
 // First load. If the address already names a lead, both requests run together.
+const firstLoad = refreshLists();
 openFromAddress();
-refreshLists().then(() => {
+firstLoad.then(() => {
   if (document.body.dataset.view === "lead" && !currentLead && queueLoaded && !window.location.hash) openTopOfQueue();
 });

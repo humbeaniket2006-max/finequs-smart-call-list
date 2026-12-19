@@ -7,10 +7,11 @@
   <title>Smart Call List</title>
   <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="/static/apple-touch-icon.png">
+  <link rel="preload" href="/static/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/static/style.css">
 </head>
-<!-- data-view is "queue", "leads" or "lead". openFromAddress in lead.js sets it and the CSS reads it. -->
-<body class="app" data-view="queue">
+<!-- data-view becomes "queue", "leads" or "lead". openFromAddress in lead.js sets it and the CSS reads it. -->
+<body class="app" data-view="">
   <header class="topbar">
     <img src="/static/favicon.svg" alt="" width="28" height="28">
     <h1>Smart Call List</h1>
@@ -22,8 +23,12 @@
     </div>
     <div class="search" role="search">
       <label for="search" class="visually-hidden">Search leads by name</label>
-      <svg class="icon" aria-hidden="true"><use href="/static/icons.svg#search"/></svg>
-      <input id="search" type="search" placeholder="Search leads" autocomplete="off">
+      <!-- Phones only: opens the field over the top bar. -->
+      <button id="search-open" class="ghost search-open" type="button" aria-label="Search leads" aria-expanded="false"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#search"/></svg></button>
+      <div class="search-field">
+        <svg class="icon" aria-hidden="true"><use href="/static/icons.svg#search"/></svg>
+        <input id="search" type="search" placeholder="Search leads" autocomplete="off">
+      </div>
     </div>
     <div class="actions">
       <button id="refresh" class="ghost" type="button" aria-label="Refresh"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#refresh"/></svg><span class="label">Refresh</span></button>
@@ -38,6 +43,7 @@
       <div><dt><kbd>J</kbd> <kbd>K</kbd></dt><dd>Move down or up the queue</dd></div>
       <div><dt><kbd>Enter</kbd></dt><dd>Open the lead you moved to</dd></div>
       <div><dt><kbd>1</kbd> to <kbd>4</kbd></dt><dd>Pick the call outcome</dd></div>
+      <div><dt><kbd>/</kbd></dt><dd>Search leads</dd></div>
       <div><dt><kbd>Ctrl</kbd> or <kbd>Cmd</kbd> + <kbd>Enter</kbd></dt><dd>Save the call. Press again to save the review and open the next lead</dd></div>
       <div><dt><kbd>Esc</kbd></dt><dd>Close the lead. Your draft is kept</dd></div>
       <div><dt><kbd>?</kbd></dt><dd>Show this list</dd></div>
@@ -58,7 +64,11 @@
     <section id="call-next" class="pane" aria-labelledby="queue-title">
       <div class="pane-head"><h2 id="queue-title" tabindex="-1">Call next</h2></div>
       <div class="scroll" id="queue-scroll">
-        <div id="queue" aria-busy="true">
+        <div id="queue" aria-busy="true"></div>
+        <div id="queue-skeleton" class="skeleton-layer">
+          <div class="skeleton head-size"></div>
+          <div class="skeleton row-size"></div>
+          <div class="skeleton row-size"></div>
           <div class="skeleton row-size"></div>
           <div class="skeleton row-size"></div>
           <div class="skeleton row-size"></div>
@@ -70,7 +80,7 @@
           <div class="skeleton row-size"></div>
           <div class="skeleton row-size"></div>
         </div>
-        <details id="not-in-queue">
+        <details id="not-in-queue" hidden>
           <summary id="excluded-title">Not in queue</summary>
           <ul id="excluded"></ul>
         </details>
@@ -114,25 +124,35 @@
                 <th scope="col"><button type="button" data-sort="interest">Interest</button></th>
                 <th scope="col"><button type="button" data-sort="follow_up">Follow-up</button></th>
               </tr></thead>
-              <tbody id="leads-body" aria-busy="true">
-              <tr><td colspan="8"><div class="skeleton line"></div></td></tr>
-              <tr><td colspan="8"><div class="skeleton line"></div></td></tr>
-              <tr><td colspan="8"><div class="skeleton line"></div></td></tr>
-              <tr><td colspan="8"><div class="skeleton line"></div></td></tr>
-              <tr><td colspan="8"><div class="skeleton line"></div></td></tr>
-              <tr><td colspan="8"><div class="skeleton line"></div></td></tr>
-              <tr><td colspan="8"><div class="skeleton line"></div></td></tr>
-              <tr><td colspan="8"><div class="skeleton line"></div></td></tr>
-              </tbody>
+              <tbody id="leads-body" aria-busy="true"></tbody>
             </table>
+            <div id="leads-skeleton" class="skeleton-layer">
+              <div class="table-head"></div>
+              <div class="table-row"><div class="skeleton text-size"></div></div>
+              <div class="table-row"><div class="skeleton text-size"></div></div>
+              <div class="table-row"><div class="skeleton text-size"></div></div>
+              <div class="table-row"><div class="skeleton text-size"></div></div>
+              <div class="table-row"><div class="skeleton text-size"></div></div>
+              <div class="table-row"><div class="skeleton text-size"></div></div>
+              <div class="table-row"><div class="skeleton text-size"></div></div>
+              <div class="table-row"><div class="skeleton text-size"></div></div>
+              <div class="table-row"><div class="skeleton text-size"></div></div>
+              <div class="table-row"><div class="skeleton text-size"></div></div>
+              <div class="table-row"><div class="skeleton text-size"></div></div>
+              <div class="table-row"><div class="skeleton text-size"></div></div>
+            </div>
             <p id="no-leads" class="empty" hidden>No leads match</p>
           </div>
         </section>
 
         <section id="lead" class="view" aria-label="Lead">
-          <div id="lead-skeleton" class="scroll lead-body">
-            <div class="skeleton box"></div>
-            <div><div class="skeleton line"></div><div class="skeleton box"></div><div class="skeleton box"></div></div>
+          <div id="lead-skeleton" class="skeleton-layer">
+            <div class="session"><div class="skeleton text-size"></div></div>
+            <div class="lead-body">
+              <div class="skeleton lead-size"></div>
+              <div class="work"><div class="skeleton why-size"></div><div class="skeleton last-size"></div><div class="skeleton log-size"></div></div>
+            </div>
+            <div class="action-bar"><div class="skeleton button-size"></div><div class="skeleton button-size"></div></div>
           </div>
           <p id="lead-empty" class="empty" hidden></p>
 
@@ -160,7 +180,10 @@
                 <div id="why" class="panel"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#clock"/></svg>
                   <div><h3 id="why-title">Why call now</h3><p id="why-text"></p></div>
                 </div>
-                <div id="last-call" class="card" hidden></div>
+                <div id="last-call" class="card" hidden>
+                  <div id="last-call-body"></div>
+                  <div id="last-call-skeleton" class="skeleton-layer" hidden><div class="skeleton text-size"></div><div class="skeleton text-size"></div><div class="skeleton text-size"></div></div>
+                </div>
 
                 <form id="log-form" class="card">
                   <h3>Log call <span id="lead-draft" class="chip amber" hidden>Unsaved draft</span></h3>
@@ -190,10 +213,10 @@
                     <p id="ai-badge" class="ai-badge" hidden><span class="chip blue"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#chip"/></svg><span id="ai-badge-text">AI suggestion</span></span> Review before saving</p>
                   </div>
                   <p id="review-notes" class="muted"></p>
-                  <button id="get-ai" class="secondary" type="button"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#chip"/></svg><span class="label">Suggest with AI</span></button>
+                  <button id="get-ai" class="secondary" type="button"><span class="fill" aria-hidden="true"></span><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#chip"/></svg><span class="label">Suggest with AI</span></button>
                   <p id="ai-message" class="notice" role="status"></p>
                   <div id="ai-failure" class="panel red" role="alert" hidden><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#alert"/></svg>
-                    <p id="ai-failure-text"></p><button id="ai-retry" class="secondary small" type="button"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#refresh"/></svg><span class="label">Retry</span></button>
+                    <p id="ai-failure-text"></p><button id="ai-retry" class="secondary small" type="button"><span class="fill" aria-hidden="true"></span><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#refresh"/></svg><span class="label">Retry</span></button>
                   </div>
 
                   <label for="final-summary">Summary</label>
@@ -223,7 +246,10 @@
 
                 <div class="card">
                   <h3>Call history</h3>
-                  <ol id="history" class="timeline"></ol>
+                  <div class="history-box">
+                    <ol id="history" class="timeline"></ol>
+                    <div id="history-skeleton" class="skeleton-layer" hidden><div class="skeleton text-size"></div><div class="skeleton text-size"></div><div class="skeleton text-size"></div></div>
+                  </div>
                 </div>
               </div>
             </div>
@@ -232,8 +258,8 @@
               <p id="save-error" class="error" role="alert"></p>
               <button id="skip-review" class="ghost" type="button"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#skip"/></svg><span class="label">Skip review</span></button>
               <button id="save-review" class="secondary save" type="button"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#save"/></svg><span class="label">Save review</span></button>
-              <button id="save-call" class="secondary save" type="button"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#save"/></svg><span class="label">Save call</span></button>
-              <button id="save-next" class="primary save" type="button"><span class="label">Save &amp; next</span><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#next"/></svg></button>
+              <button id="save-call" class="secondary save" type="button"><span class="fill" aria-hidden="true"></span><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#save"/></svg><span class="label">Save call</span></button>
+              <button id="save-next" class="primary save" type="button"><span class="fill" aria-hidden="true"></span><span class="label">Save &amp; next</span><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#next"/></svg></button>
             </div>
           </div>
         </section>

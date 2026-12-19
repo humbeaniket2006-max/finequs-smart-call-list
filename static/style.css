@@ -1,5 +1,5 @@
 /* Inter, SIL Open Font License (static/fonts/OFL.txt). One file holds every weight from 400 to 700. */
-@font-face { font-family: "Inter"; src: url("/static/fonts/inter-latin.woff2") format("woff2"); font-weight: 400 700; font-display: swap; }
+@font-face { font-family: "Inter"; src: url("/static/fonts/inter-latin.woff2") format("woff2"); font-weight: 400 700; font-display: optional; } /* never swapped in late, which would move the page */
 
 /* ---------- design tokens ---------- */
 :root {
@@ -41,6 +41,7 @@
   --shadow: 0 1px 2px rgb(16 24 40 / 4%), 0 4px 12px rgb(16 24 40 / 4%);
   --shadow-lift: 0 2px 4px rgb(16 24 40 / 6%), 0 8px 20px rgb(16 24 40 / 8%);
   --motion: 180ms ease-out;
+  --slide: 200ms ease-out;
   --queue-width: 400px;
 }
 
@@ -96,7 +97,7 @@ h2, h3 { font-size: 14px; font-weight: 600; }
 button { display: inline-flex; align-items: center; justify-content: center; gap: var(--s2); min-height: 40px; padding: 0 var(--s3); font: inherit; font-weight: 500; white-space: nowrap; color: var(--text); background: transparent; border: 1px solid transparent; border-radius: var(--radius-small); cursor: pointer; transition: background-color 150ms ease-out, border-color 150ms ease-out, box-shadow 150ms ease-out, transform 150ms ease-out; }
 button:disabled { cursor: not-allowed; }
 button:active:not(:disabled) { transform: translateY(1px); transition-duration: 100ms; }
-.primary { padding: 0 18px; font-weight: 600; color: #fff; background: linear-gradient(var(--brand-light), var(--brand)); border: 0; box-shadow: inset 0 1px 0 rgb(255 255 255 / 18%), 0 1px 2px rgb(29 91 191 / 30%), 0 4px 10px rgb(29 91 191 / 15%); }
+.primary { padding: 0 18px; font-weight: 600; color: #fff; background: linear-gradient(var(--brand-light), var(--brand)) var(--brand); border: 0; box-shadow: inset 0 1px 0 rgb(255 255 255 / 18%), 0 1px 2px rgb(29 91 191 / 30%), 0 4px 10px rgb(29 91 191 / 15%); }
 .primary:hover:not(:disabled) { transform: translateY(-1px); box-shadow: inset 0 1px 0 rgb(255 255 255 / 18%), 0 2px 4px rgb(29 91 191 / 30%), 0 8px 18px rgb(29 91 191 / 22%); }
 .primary:active:not(:disabled) { transform: translateY(1px); background: var(--brand-dark); box-shadow: 0 1px 1px rgb(29 91 191 / 30%); }
 .secondary { background: var(--surface); border-color: #cfd6e1; box-shadow: 0 1px 2px rgb(16 24 40 / 6%); }
@@ -107,19 +108,28 @@ button:active:not(:disabled) { transform: translateY(1px); transition-duration: 
 .ghost:hover:not(:disabled) { color: var(--text); background: var(--grey-tint); }
 /* Disabled is a flat grey version, not a faded one, so the label stays readable. */
 .primary:disabled:not(.busy) { color: #4a5870; background: #d9e1ee; box-shadow: none; }
-.secondary:disabled:not(.busy) { color: #5b6679; background: #f2f4f7; border-color: var(--line); box-shadow: none; }
-.secondary:disabled:not(.busy) .icon { color: inherit; }
+.secondary:disabled:not(.busy, .asking) { color: #5b6679; background: #f2f4f7; border-color: var(--line); box-shadow: none; }
+.secondary:disabled:not(.busy, .asking) .icon { color: inherit; }
 button.small { min-height: 32px; padding: 0 14px; font-size: 13px; border-radius: var(--pill); }
 button.small .icon { width: 15px; height: 15px; }
 .save { min-width: 138px; } /* wide enough for "Saving…", so nothing jumps */
 #get-ai { min-width: 172px; }
-#ai-retry { min-width: 118px; }
+#ai-retry { min-width: 148px; }
 button.link { display: inline; min-height: 0; padding: 0; font-weight: 600; text-align: left; border-radius: 4px; }
 button.link:hover { color: var(--brand); text-decoration: underline; }
 
 /* Busy shows a spinner in the icon's place. */
 .busy .icon { display: none; }
 .busy::before { content: ""; width: 14px; height: 14px; margin: 2px; border: 2px solid currentcolor; border-right-color: transparent; border-radius: 50%; animation: spin 800ms linear infinite; }
+/* Some buttons fill up from the left: while the AI is asked, and while one is held down. */
+button:has(> .fill) { position: relative; isolation: isolate; overflow: hidden; }
+.fill { position: absolute; inset: 0; z-index: -1; background: #cfe0fa; transform: scaleX(0); transform-origin: left; transition: transform 150ms ease-out; }
+.primary .fill { background: var(--brand-dark); }
+.asking .fill { animation: sweep 1200ms ease-in-out infinite; }
+.hold { touch-action: manipulation; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; } /* or a long press selects the text */
+.primary.hold:active:not(:disabled) { background: var(--brand); } /* lighter than the fill, so it can be seen */
+.holding .fill { transform: none; transition: transform 600ms linear; } /* HOLD_MS in lead.js */
+@keyframes sweep { from { transform: translateX(-40%) scaleX(0.4); } to { transform: translateX(100%) scaleX(0.4); } }
 @keyframes spin { to { transform: rotate(360deg); } }
 @keyframes pop { from { scale: 0.9; } }
 
@@ -140,15 +150,35 @@ fieldset:disabled :is(input, textarea) { color: #5b6679; background: #f2f4f7; bo
 /* Sits in the empty left part of the action bar, so it never covers a field or a button. */
 .toasts { position: fixed; left: calc(var(--queue-width) + 2 * var(--s3) + var(--s4)); bottom: 26px; z-index: 5; display: grid; gap: var(--s2); pointer-events: none; }
 .toast { display: flex; align-items: center; gap: 10px; padding: 8px var(--s4) 8px var(--s2); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-small); font-weight: 500; box-shadow: var(--shadow-lift); transition: opacity 200ms ease-out, transform 200ms ease-out; }
-.toast .icon { padding: 4px; width: 24px; height: 24px; color: var(--green); background: var(--green-tint); border-radius: 50%; stroke-width: 2.6; }
+.toast .icon { padding: 4px; width: 24px; height: 24px; color: var(--c); background: var(--t); border-radius: 50%; stroke-width: 2.6; }
 .toast.leaving { opacity: 0; transform: translateY(12px); }
 @starting-style { .toast { opacity: 0; transform: translateY(12px); } }
 
 /* ---------- loading placeholders (shown only until the data arrives) ---------- */
 .skeleton { border-radius: var(--radius-small); background: linear-gradient(90deg, #e7ebf1 35%, #f1f4f8 50%, #e7ebf1 65%) 0 0 / 300% 100%; animation: shimmer 1400ms ease-in-out infinite; }
-.skeleton.line { height: 22px; }
-.skeleton.row-size { height: 52px; margin: 0 var(--s1) 6px; }
-.skeleton.box { height: 108px; margin-bottom: var(--s3); }
+/* Lies over the content it stands for and fades off it. The sizes below are those of the real content. */
+.skeleton-layer { position: absolute; inset: 0; z-index: 3; overflow: hidden; pointer-events: none; background: var(--surface); border-radius: inherit; }
+#queue-skeleton { background: var(--page); }
+.head-size { width: 110px; height: 18px; margin: 3px var(--s2) 5px; }
+.row-size { height: 50px; margin: 0 var(--s1) 6px; border-radius: 12px; }
+.text-size { width: 60%; height: 14px; margin: 3px 0 13px; }
+.session .text-size { width: 160px; margin: 9px 0; }
+.table-head { height: 35px; background: #fafbfd; border-bottom: 1px solid var(--line); }
+.leads-table:has([aria-busy]) thead { visibility: hidden; } /* the columns get their widths from the rows */
+.table-row { height: 45px; padding: 13px var(--s4); border-bottom: 1px solid var(--line); }
+.table-row .text-size { width: 100%; height: 18px; margin: 0; }
+#lead-skeleton { display: flex; flex-direction: column; }
+#lead-skeleton .lead-body { flex: 1; min-height: 0; }
+.lead-size, .why-size, .last-size, .log-size { border-radius: var(--radius); }
+.lead-size { height: 315px; }
+.why-size { height: 60px; }
+.last-size { height: 126px; } /* also in #last-call below */
+.log-size { height: 244px; }
+.button-size { width: 140px; height: 40px; }
+#last-call { position: relative; min-height: 126px; } /* room for two lines of notes, known only once they load */
+#last-call-skeleton { padding: var(--s4); }
+.history-box { position: relative; }
+.history-box:has(> .skeleton-layer:not([hidden])) { min-height: 90px; }
 @keyframes shimmer { from { background-position: 100% 0; } to { background-position: 0 0; } }
 
 /* ---------- shell: the page never scrolls, the panes do ---------- */
@@ -157,14 +187,21 @@ fieldset:disabled :is(input, textarea) { color: #5b6679; background: #f2f4f7; bo
 .stats { display: flex; gap: 6px; margin-left: var(--s3); }
 .stat { display: inline-flex; align-items: center; gap: 5px; min-height: 30px; padding: 0 var(--s3); font-size: 13px; font-weight: 500; color: var(--c); background: var(--t); border: 1px solid transparent; border-radius: var(--pill); white-space: nowrap; }
 .stat b { min-width: 1ch; font-size: 14px; font-weight: 600; text-align: right; }
+#stat-queue b { min-width: 2ch; } /* room for "28" while it still says 0 */
 button.stat:hover:not(:disabled) { border-color: var(--c); }
-.search { position: relative; flex: 0 1 240px; margin-left: auto; }
-.search .icon { position: absolute; left: 12px; top: 9px; color: var(--muted); }
-.search input { min-height: 36px; padding: 7px var(--s3) 7px 38px; background: var(--page); border-color: var(--line-strong); border-radius: var(--pill); }
+.search { position: relative; flex: 0 1 260px; margin-left: auto; transition: flex-basis var(--slide); }
+.search:focus-within { flex-basis: 360px; }
+.search-open { display: none; }
+.search-field .icon { position: absolute; left: 12px; top: 9px; color: var(--muted); }
+.search-field input { min-height: 36px; padding: 7px var(--s3) 7px 38px; background: var(--page); border-color: var(--line-strong); border-radius: var(--pill); }
 .actions { display: flex; gap: 2px; }
 .actions button { min-height: 36px; padding: 0 10px; }
 #refresh { min-width: 102px; }
 .segments { display: none; }
+.tabs, .segments, .outcomes { position: relative; }
+/* The one highlight each of those groups has. slideHighlight in app.js moves it to the chosen option. */
+.glider { position: absolute; left: 0; top: 0; opacity: 0; background: var(--surface); border-radius: var(--pill); box-shadow: 0 1px 3px rgb(16 24 40 / 14%); transition: transform var(--slide), width var(--slide), height var(--slide), opacity var(--slide), background-color var(--slide), border-color var(--slide); }
+.glider.shown { opacity: 1; }
 main { min-height: 0; }
 .app main { flex: 1; display: grid; grid-template: minmax(0, 1fr) / var(--queue-width) minmax(0, 1fr); gap: var(--s3); padding: var(--s3); }
 .pane, #workspace { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
@@ -206,9 +243,9 @@ summary:hover { background: var(--grey-tint); }
 .view { position: absolute; inset: 0; display: flex; flex-direction: column; background: var(--surface); }
 #back { display: none; }
 .tabs { display: flex; gap: 2px; padding: 3px; background: var(--page); border-radius: var(--pill); }
-.tabs button { min-height: 28px; padding: 0 14px; font-size: 13px; color: var(--muted); border: 0; border-radius: var(--pill); }
+.tabs button { position: relative; min-height: 28px; padding: 0 14px; font-size: 13px; color: var(--muted); border: 0; border-radius: var(--pill); }
 .tabs button:hover { color: var(--text); }
-.tabs button[aria-pressed="true"] { color: var(--brand-dark); font-weight: 600; background: var(--surface); box-shadow: 0 1px 3px rgb(16 24 40 / 12%); }
+.tabs button[aria-pressed="true"] { color: var(--brand-dark); font-weight: 600; }
 .crumb { margin-left: auto; min-width: 0; font-size: 13px; }
 
 /* Opening and closing a lead. "display" is in the list so that closing can be seen. */
@@ -242,23 +279,24 @@ dt .icon { width: 14px; height: 14px; color: var(--brand); }
 .call-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s3); justify-content: space-between; margin-bottom: var(--s1); font-size: 13px; }
 .notes { white-space: pre-wrap; overflow-wrap: anywhere; }
 
-/* Four pills. The second border line is a shadow, so choosing one does not move anything. */
+/* Four pills. The chosen one's fill and border are the sliding highlight behind it. */
 .outcomes { display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--s2); }
 .outcomes label { position: relative; margin: 0; }
 .outcomes input { position: absolute; inset: 0; height: 100%; opacity: 0; cursor: pointer; }
-.outcomes span { display: flex; align-items: center; justify-content: center; gap: 7px; height: 44px; font-weight: 500; white-space: nowrap; background: var(--surface); border: 1px solid #cfd6e1; border-radius: var(--pill); box-shadow: 0 1px 2px rgb(16 24 40 / 5%); transition: background-color 150ms ease-out, border-color 150ms ease-out; }
+.outcomes label > span { display: flex; align-items: center; justify-content: center; gap: 7px; height: 44px; padding: 0 6px; font-weight: 500; white-space: nowrap; border: 1px solid #cfd6e1; border-radius: var(--pill); box-shadow: 0 1px 2px rgb(16 24 40 / 5%); transition: background-color 150ms ease-out, border-color 150ms ease-out; }
 .outcomes .icon { color: var(--choice); }
 .outcomes small { font-size: 12px; color: var(--muted); }
 .outcomes input:hover + span { background: var(--choice-tint); border-color: var(--choice); }
-.outcomes input:checked + span { font-weight: 600; color: var(--choice); background: var(--choice-tint); border-color: var(--choice); box-shadow: inset 0 0 0 1px var(--choice); }
+.outcomes input:checked + span { font-weight: 600; color: var(--choice); background: none; border-color: transparent; box-shadow: none; }
+.outcomes .glider { background: var(--choice-tint); border: 2px solid var(--choice); box-shadow: none; }
 .outcomes input:checked + span small { color: inherit; }
 .outcomes input:checked + span .icon { animation: pop 150ms ease-out; }
 .outcomes input:focus-visible + span { outline: 2px solid var(--brand); outline-offset: 2px; }
-.outcomes input:disabled + span { color: #5b6679; background: #f2f4f7; border-color: var(--line); box-shadow: none; }
-[value="answered"] + span { --choice: var(--green); --choice-tint: var(--green-tint); }
-[value="no_answer"] + span { --choice: var(--grey); --choice-tint: var(--grey-tint); }
-[value="call_back"] + span { --choice: var(--amber); --choice-tint: var(--amber-tint); }
-[value="not_interested"] + span { --choice: var(--red); --choice-tint: var(--red-tint); }
+.outcomes input:disabled:not(:checked) + span { color: #5b6679; background: #f2f4f7; border-color: var(--line); box-shadow: none; }
+[value="answered"] + span, [data-value="answered"] { --choice: var(--green); --choice-tint: var(--green-tint); }
+[value="no_answer"] + span, [data-value="no_answer"] { --choice: var(--grey); --choice-tint: var(--grey-tint); }
+[value="call_back"] + span, [data-value="call_back"] { --choice: var(--amber); --choice-tint: var(--amber-tint); }
+[value="not_interested"] + span, [data-value="not_interested"] { --choice: var(--red); --choice-tint: var(--red-tint); }
 
 .action-bar { display: flex; align-items: center; justify-content: flex-end; gap: 10px; flex: none; padding: var(--s3) var(--s4); background: var(--surface); border-top: 1px solid var(--line); }
 .action-bar .error { margin-right: auto; }
@@ -269,7 +307,7 @@ dt .icon { width: 14px; height: 14px; color: var(--brand); }
 .ai-badge { display: flex; align-items: center; gap: var(--s2); margin-bottom: var(--s2); font-size: 12px; color: var(--muted); }
 .ai-badge .chip { background: var(--surface); }
 #review-notes { margin-bottom: var(--s3); overflow-wrap: anywhere; }
-#ai-failure { align-items: center; }
+#ai-failure { align-items: center; margin-top: var(--s3); }
 #ai-failure p { flex: 1; }
 #ai-failure .icon { margin: 0; }
 .pair { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s4); }
@@ -315,7 +353,10 @@ dt .icon { width: 14px; height: 14px; color: var(--brand); }
 
 /* ---------- keyboard help ---------- */
 kbd { display: inline-block; min-width: 24px; padding: 1px 6px; font: 600 12px/18px "Inter", system-ui, sans-serif; text-align: center; color: var(--text); background: var(--page); border: 1px solid #cfd6e1; border-bottom-width: 2px; border-radius: 6px; }
-.help { width: min(480px, calc(100vw - 32px)); padding: var(--s5); color: var(--text); background: var(--surface); border: 1px solid var(--line); border-radius: 16px; box-shadow: var(--shadow-lift), 0 0 0 100vmax rgb(23 32 51 / 18%); }
+.help { width: min(480px, calc(100vw - 32px)); padding: var(--s5); color: var(--text); background: var(--surface); border: 1px solid var(--line); border-radius: 16px; box-shadow: var(--shadow-lift), 0 0 0 100vmax rgb(23 32 51 / 18%); opacity: 0; transform: scale(0.9); transition: opacity var(--motion), transform var(--motion), display 180ms allow-discrete, overlay 180ms allow-discrete; }
+/* Grows out of the "?" button, which app.js sets as the transform origin, and shrinks back on close. */
+.help:popover-open { opacity: 1; transform: none; }
+@starting-style { .help:popover-open { opacity: 0; transform: scale(0.9); } }
 .help h2 { font-size: 18px; font-weight: 700; }
 .help dl { margin: var(--s3) 0; }
 .help dl div { display: grid; grid-template-columns: 180px 1fr; gap: var(--s3); padding: 9px 0; border-top: 1px solid var(--line); }
@@ -339,35 +380,44 @@ kbd { display: inline-block; min-width: 24px; padding: 1px 6px; font: 600 12px/1
   .actions .label { display: none; }
   #refresh { min-width: 0; }
   .lead-body { grid-template-columns: 260px minmax(0, 1fr); }
+  #last-call { min-height: 146px; } /* the notes wrap sooner */
 }
 @media (max-width: 1080px) { /* too narrow for two columns beside the queue */
   .lead-body { grid-template-columns: minmax(0, 1fr); }
   .topbar h1 { white-space: nowrap; }
+  .hold .label { font-size: 13px; line-height: 16px; white-space: normal; }
 }
 
 /* ---------- phone ---------- */
 @media (max-width: 900px) {
-  .topbar { flex-wrap: wrap; height: auto; padding: var(--s1) var(--s3) var(--s2); gap: 0 var(--s2); }
-  .topbar h1 { flex: 1; white-space: nowrap; }
+  .topbar { position: relative; flex-wrap: wrap; height: auto; padding: var(--s1) var(--s3) var(--s2); gap: 0 var(--s2); }
+  .topbar h1 { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   .actions { gap: 0; }
   .actions button, #refresh { min-height: 44px; min-width: 44px; padding: 0; }
   .stats { order: 1; width: 100%; display: grid; grid-template-columns: repeat(4, 1fr); margin: 0 0 var(--s2); }
   .stat { display: grid; gap: 0; justify-items: center; min-height: 46px; padding: 4px 2px; font-size: 12px; line-height: 16px; border-radius: var(--radius-small); }
   .stat b { font-size: 16px; line-height: 20px; }
-  .search { order: 2; flex: 1 0 100%; margin: 0; }
-  .search .icon { top: 13px; }
-  .search input { min-height: 44px; }
+  /* The search is a 44px icon. Its field opens from there over the whole first line of the bar. */
+  .search, .search:focus-within { position: static; flex: none; margin: 0; }
+  .search-open { display: inline-flex; width: 44px; min-height: 44px; padding: 0; }
+  .search-field { position: absolute; z-index: 1; top: var(--s1); left: calc(100% - 196px); right: 152px; background: var(--surface); visibility: hidden; opacity: 0; transition: left var(--slide), right var(--slide), opacity var(--slide), visibility 0s 200ms; }
+  .search.open .search-field { left: var(--s3); right: var(--s3); visibility: visible; opacity: 1; transition: left var(--slide), right var(--slide), opacity var(--slide); }
+  .search.open ~ .actions { visibility: hidden; } /* under the field */
+  .search-field .icon { top: 13px; }
+  .search-field input { min-height: 44px; }
   input, select, textarea, .filter select { min-height: 44px; font-size: 16px; } /* smaller text makes iPhones zoom in */
   .primary, .secondary:not(.small), #back, .session .ghost, .action-bar .ghost { min-height: 44px; }
   button.small { min-height: 40px; }
+
+  [data-view=""] > * { visibility: hidden; } /* for a moment, until lead.js knows which of the views to show */
 
   /* One list at a time. */
   .queue-item { grid-template-columns: 14px 28px minmax(0, 1fr) auto; column-gap: 6px; padding-inline: 8px; }
   .row-rank { font-size: 11px; }
   .extra { display: none; } /* no room, it is in the title and on the open lead */
   .segments { display: grid; grid-template-columns: 1fr 1fr; gap: 3px; flex: none; margin: var(--s3) var(--s3) 0; padding: 3px; background: #e6eaf1; border-radius: var(--pill); }
-  .segments button { border-radius: var(--pill); color: var(--grey); }
-  .segments button[aria-pressed="true"] { font-weight: 600; color: var(--brand-dark); background: var(--surface); box-shadow: 0 1px 3px rgb(16 24 40 / 14%); }
+  .segments button { position: relative; border-radius: var(--pill); color: var(--grey); }
+  .segments button[aria-pressed="true"] { font-weight: 600; color: var(--brand-dark); }
   .app main { grid-template-columns: minmax(0, 1fr); }
   #call-next { transition: opacity var(--motion); }
   @starting-style { #call-next { opacity: 0; } }
@@ -398,6 +448,9 @@ kbd { display: inline-block; min-width: 24px; padding: 1px 6px; font: 600 12px/1
   /* Each table row becomes a small card. */
   .leads-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .leads-table, .leads-table tbody { display: block; }
+  .table-head { display: none; }
+  .table-row { height: 124px; }
+  .table-row .text-size { height: 96px; }
   .leads-table tbody tr { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s1) var(--s3); padding: var(--s3); border-bottom: 1px solid var(--line); }
   .leads-table td, .leads-table td:first-child { display: block; padding: 0; border: 0; }
   .leads-table .name-cell, .leads-table td:last-child { grid-column: 1 / -1; max-width: none; }
@@ -408,6 +461,6 @@ kbd { display: inline-block; min-width: 24px; padding: 1px 6px; font: 600 12px/1
 }
 
 @media (prefers-reduced-motion: reduce) {
-  *, *::before { animation: none !important; transition: none !important; }
+  *, *::before, *::after, *::backdrop { animation: none !important; transition: none !important; }
   .row:hover, button:hover:not(:disabled), button:active:not(:disabled) { transform: none !important; }
 }

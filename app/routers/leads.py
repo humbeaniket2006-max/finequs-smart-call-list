@@ -9,7 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.db import get_db
-from app.models import Lead
+from app.models import CallLog, Lead
 
 router = APIRouter(prefix="/api/leads", tags=["leads"])
 DbDep = Annotated[Session, Depends(get_db)]
@@ -41,6 +41,10 @@ class LeadOut(BaseModel):
     created_at: UtcDatetime
 
 
+class LeadListItem(LeadOut):
+    latest_summary: str | None  # from the newest call the caller reviewed
+
+
 class CallLogOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -68,9 +72,21 @@ class LeadDetail(LeadOut):
     call_logs: list[CallLogOut]  # newest first, ordered by the relationship
 
 
-@router.get("", response_model=list[LeadOut])
+@router.get("", response_model=list[LeadListItem])
 def list_leads(db: DbDep):
-    return db.scalars(select(Lead).order_by(Lead.created_at, Lead.id)).all()
+    # Part of the same query, so the list does not need one extra query per lead.
+    latest_summary = (
+        select(CallLog.final_summary)
+        .where(CallLog.lead_id == Lead.id, CallLog.final_summary.is_not(None))
+        .order_by(CallLog.created_at.desc(), CallLog.id.desc())
+        .limit(1)
+        .scalar_subquery()
+    )
+    rows = db.execute(select(Lead, latest_summary).order_by(Lead.created_at, Lead.id))
+    return [
+        LeadListItem(**LeadOut.model_validate(lead).model_dump(), latest_summary=summary)
+        for lead, summary in rows
+    ]
 
 
 @router.get("/{lead_id}", response_model=LeadDetail)

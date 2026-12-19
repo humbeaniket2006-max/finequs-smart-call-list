@@ -2,6 +2,7 @@
 import re
 from collections import Counter
 from datetime import UTC, datetime, timedelta
+from uuid import uuid4
 
 import pytest
 from sqlalchemy.exc import IntegrityError
@@ -20,6 +21,22 @@ def test_list_leads(authed):
     created = [lead["created_at"] for lead in leads]
     assert created == sorted(created)
     assert all(c.endswith("Z") for c in created), "Timestamps must be ISO UTC"
+
+
+def test_list_shows_the_latest_reviewed_summary(authed):
+    lead = authed.get("/api/leads").json()[0]
+
+    def log_call(summary):
+        body = {"outcome": "answered", "notes": "Spoke", "client_request_id": str(uuid4())}
+        call = authed.post(f"/api/leads/{lead['id']}/calls", json=body).json()["call_logs"][0]
+        if summary:
+            assert authed.put(f"/api/calls/{call['id']}/review", json={"final_summary": summary}).status_code == 200
+
+    log_call("First summary")
+    log_call("Second summary")
+    log_call(None)  # not reviewed, so the earlier summary stays
+    listed = {x["id"]: x["latest_summary"] for x in authed.get("/api/leads").json()}
+    assert listed[lead["id"]] == "Second summary"
 
 
 def test_every_phone_is_masked(authed):

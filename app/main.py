@@ -81,6 +81,11 @@ def create_app() -> FastAPI:
             return RedirectResponse("/login", status_code=303)
         return FileResponse(STATIC_DIR / "index.html")
 
+    @app.get("/favicon.ico")
+    def favicon():
+        # Browsers ask for this path by themselves. An SVG is fine if it has the right type.
+        return FileResponse(STATIC_DIR / "favicon.svg", media_type="image/svg+xml")
+
     @app.get("/static/{name}")
     def static_file(name: str):
         # Only serve plain filenames from static/, no path traversal.

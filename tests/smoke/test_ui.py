@@ -1,5 +1,6 @@
 """Static checks on the page. Behaviour is checked by hand in a browser."""
 import re
+import struct
 from pathlib import Path
 
 import pytest
@@ -14,6 +15,21 @@ def test_every_referenced_static_file_is_served(authed, path):
     for file in files:
         assert file.startswith("/static/"), "The CSP only allows our own files"
         assert authed.get(file).status_code == 200, file
+
+
+def test_favicon_is_served_without_login(client):
+    r = client.get("/favicon.ico")
+    assert r.status_code == 200
+    assert r.headers["content-type"] == "image/svg+xml"
+    assert client.get("/static/favicon.svg").text == r.text
+
+
+def test_apple_touch_icon_is_a_180px_png(client):
+    r = client.get("/static/apple-touch-icon.png")
+    assert r.status_code == 200
+    assert r.headers["content-type"] == "image/png"
+    assert r.content[:8] == b"\x89PNG\r\n\x1a\n"
+    assert struct.unpack(">II", r.content[16:24]) == (180, 180)  # width and height in the PNG header
 
 
 def test_pages_follow_the_csp():

@@ -53,6 +53,7 @@ def main() -> int:
         # Feature checks: these report SKIP until the endpoints exist.
         r = c.get("/api/leads")
         if r.status_code == 404:
+            leads = []
             print("SKIP  leads (endpoint not built yet)")
         else:
             leads = r.json() if r.status_code == 200 else []
@@ -64,7 +65,9 @@ def main() -> int:
         elif r.status_code == 200:
             body = r.json()
             items, excluded = body["queue"], body["excluded"]
-            bad = [i for i in items if i.get("status") == "not_interested" or i.get("opted_out")]
+            # Queue items have no opted_out field, so take those ids from the leads list.
+            opted_out = {lead["id"] for lead in leads if lead["opted_out"]}
+            bad = [i for i in items if i["status"] == "not_interested" or i["id"] in opted_out]
             check("queue excludes not_interested/opted_out", not bad, f"{len(bad)} bad")
             check("queue items have reasons", all(i.get("reason") for i in items))
             both = {i["id"] for i in items} & {i["id"] for i in excluded}

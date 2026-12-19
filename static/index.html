@@ -9,12 +9,120 @@
 <body>
   <header class="topbar">
     <h1>Smart Call List</h1>
-    <button id="logout" type="button">Log out</button>
+    <p id="counts" class="muted"></p>
+    <div class="actions">
+      <button id="refresh" type="button">Refresh</button>
+      <button id="logout" type="button">Log out</button>
+    </div>
   </header>
+  <p id="page-status" class="page-status" role="status"></p>
+
   <main>
-    <section id="call-next"><h2>Call next</h2><p class="muted">Ranked queue goes here.</p></section>
-    <section id="leads"><h2>Today's leads</h2><p class="muted">Lead table goes here.</p></section>
+    <section id="call-next" aria-labelledby="queue-title">
+      <h2 id="queue-title">Call next</h2>
+      <ol id="queue" class="queue"></ol>
+      <details>
+        <summary id="excluded-title">Not in queue</summary>
+        <ul id="excluded" class="excluded"></ul>
+      </details>
+    </section>
+
+    <section id="leads" aria-labelledby="leads-title">
+      <h2 id="leads-title">All leads</h2>
+      <div class="filters">
+        <div>
+          <label for="search">Search by name</label>
+          <input id="search" type="search" autocomplete="off">
+        </div>
+        <div>
+          <label for="status-filter">Status</label>
+          <select id="status-filter">
+            <option value="">All</option>
+            <option value="new">New</option>
+            <option value="contacted">Contacted</option>
+            <option value="call_back">Call back</option>
+            <option value="interested">Interested</option>
+            <option value="not_interested">Not interested</option>
+          </select>
+        </div>
+      </div>
+      <table>
+        <thead>
+          <tr>
+            <th scope="col">Name</th><th scope="col">Phone</th><th scope="col">Amount</th><th scope="col">Source</th>
+            <th scope="col">Status</th><th scope="col">Interest</th><th scope="col">Follow-up</th>
+          </tr>
+        </thead>
+        <tbody id="leads-body"></tbody>
+      </table>
+      <p id="no-leads" class="muted" hidden>No leads match.</p>
+    </section>
+
+    <section id="lead" aria-labelledby="lead-name" hidden>
+      <button id="back" type="button">&larr; Back to all leads</button>
+      <h2 id="lead-name" tabindex="-1"></h2>
+      <p id="lead-banner" class="banner" hidden></p>
+      <dl id="lead-details" class="details"></dl>
+
+      <form id="log-form" class="block">
+        <h3>Log a call</h3>
+        <p id="draft-notice" class="notice" role="status"></p>
+        <fieldset id="log-fields" class="plain">
+          <fieldset class="plain">
+            <legend>Outcome</legend>
+            <div class="outcomes">
+              <label><input type="radio" name="outcome" value="answered" required><span>Answered</span></label>
+              <label><input type="radio" name="outcome" value="no_answer"><span>No answer</span></label>
+              <label><input type="radio" name="outcome" value="call_back"><span>Call back</span></label>
+              <label><input type="radio" name="outcome" value="not_interested"><span>Not interested</span></label>
+            </div>
+          </fieldset>
+          <div id="follow-up-row" hidden>
+            <label for="follow-up">Call back at (IST)</label>
+            <input id="follow-up" type="datetime-local">
+          </div>
+          <label for="notes">Notes</label>
+          <textarea id="notes" rows="4" maxlength="4000"></textarea>
+          <button id="save-call" type="submit">Save call</button>
+        </fieldset>
+        <p id="log-error" class="error" role="alert"></p>
+      </form>
+
+      <form id="review-form" class="block" hidden>
+        <h3 id="review-title" tabindex="-1">Review this call</h3>
+        <p id="review-notes" class="muted"></p>
+        <div class="actions">
+          <button id="get-ai" type="button">Get AI suggestion</button>
+          <span id="ai-badge" class="badge" hidden></span>
+        </div>
+        <p id="ai-message" class="notice" role="status"></p>
+        <label for="final-summary">Summary</label>
+        <input id="final-summary" type="text" maxlength="500">
+        <label for="final-interest">Interest</label>
+        <select id="final-interest">
+          <option value="">Not set</option>
+          <option value="hot">Hot</option>
+          <option value="warm">Warm</option>
+          <option value="cold">Cold</option>
+        </select>
+        <label for="final-next-action">Next action</label>
+        <input id="final-next-action" type="text" maxlength="500">
+        <label for="final-next-date">Next date</label>
+        <input id="final-next-date" type="date">
+        <div class="actions">
+          <button id="save-review" type="submit">Save review</button>
+          <button id="skip-review" type="button">Skip</button>
+        </div>
+        <p id="review-error" class="error" role="alert"></p>
+      </form>
+
+      <div class="block">
+        <h3>Call history</h3>
+        <ol id="history" class="history"></ol>
+      </div>
+    </section>
   </main>
   <script src="/static/app.js"></script>
+  <script src="/static/lead.js"></script>
 </body>
 </html>

@@ -1,0 +1,37 @@
+"""Static checks on the page. Behaviour is checked by hand in a browser."""
+import re
+from pathlib import Path
+
+import pytest
+
+STATIC = Path(__file__).resolve().parents[2] / "static"
+
+
+@pytest.mark.parametrize("path", ["/", "/login"])
+def test_every_referenced_static_file_is_served(authed, path):
+    files = re.findall(r'(?:src|href)="([^"]+)"', authed.get(path).text)
+    assert files
+    for file in files:
+        assert file.startswith("/static/"), "The CSP only allows our own files"
+        assert authed.get(file).status_code == 200, file
+
+
+def test_pages_follow_the_csp():
+    """Inline scripts, styles and handlers would be blocked by the browser without any error in tests."""
+    for page in STATIC.glob("*.html"):
+        html = page.read_text(encoding="utf-8")
+        assert not re.search(r"<style|\sstyle=|\son\w+=|<script(?![^>]*\ssrc=)", html), page.name
+
+
+def test_scripts_never_build_html_from_text():
+    for script in STATIC.glob("*.js"):
+        code = script.read_text(encoding="utf-8")
+        assert not re.search(r"innerHTML|outerHTML|insertAdjacentHTML|document\.write|\beval\(", code), script.name
+
+
+def test_every_input_has_a_label():
+    html = (STATIC / "index.html").read_text(encoding="utf-8")
+    for tag in re.findall(r"<(?:input|select|textarea)\b[^>]*>", html):
+        if 'type="radio"' not in tag:  # radios sit inside their label
+            input_id = re.search(r'id="([^"]+)"', tag)[1]
+            assert f'for="{input_id}"' in html, tag

@@ -78,7 +78,7 @@ class ProviderFailure(Exception):
 
 
 class AIProvider(ABC):
-    name: ClassVar[str]  # stored in call_logs.ai_provider
+    name: ClassVar[str | None]  # stored in call_logs.ai_provider
     ok_status: ClassVar[str]  # stored in call_logs.ai_status on success
 
     @abstractmethod

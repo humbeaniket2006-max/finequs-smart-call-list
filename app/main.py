@@ -17,6 +17,7 @@ from app.config import get_settings
 from app.routers.ai import router as ai_router
 from app.routers.calls import router as calls_router
 from app.routers.leads import router as leads_router
+from app.routers.queue import router as queue_router
 
 STATIC_DIR = Path(__file__).resolve().parent.parent / "static"
 STATIC_NAME = re.compile(r"[A-Za-z0-9._-]{1,100}")
@@ -68,6 +69,7 @@ def create_app() -> FastAPI:
     app.include_router(leads_router, dependencies=[Depends(require_session)])
     app.include_router(calls_router, dependencies=[Depends(require_session)])
     app.include_router(ai_router, dependencies=[Depends(require_session)])
+    app.include_router(queue_router, dependencies=[Depends(require_session)])
 
     @app.get("/login")
     def login_page():

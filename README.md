@@ -36,6 +36,25 @@ BASE_URL=http://127.0.0.1:8000 APP_PIN=xxxx python scripts/smoke_live.py
 ## Security
 - Row Level Security is on for `leads` and `call_logs` with no policies, and all access is revoked from Supabase's `anon` and `authenticated` roles, so Supabase's public API key cannot read or change the data.
 
+## Ranking
+`GET /api/queue` sorts leads by tier. The first matching rule wins, and every item says why it is there. The rules are in `app/ranking.py`. "Today" is the calendar day in India.
+
+| Tier | Who | Order inside the tier |
+|---|---|---|
+| 1 | Call-back overdue | Most overdue first |
+| 2 | Call-back due later today | Earliest first |
+| 3 | Hot, no follow-up set | Tie-breaks |
+| 4 | New, never contacted | Oldest lead first |
+| 5 | Warm, no follow-up set | Tie-breaks |
+| 6 | Last call not answered, fewer than 3 attempts | Tie-breaks |
+| 7 | Cold, or contacted with no next step | Tie-breaks |
+| 8 | Cooling down | Tie-breaks |
+
+- **Cooldown:** a lead tried in the last 2 hours moves to tier 8, whatever its tier was, then returns to its place.
+- **Excluded, with a reason:** opted out, not interested, follow-up scheduled after today, or 3 or more attempts with the last one unanswered and no interest recorded.
+- **Tie-breaks, in order:** fewer attempts, older last contact (never contacted first), higher loan amount, lower id. The id is unique, so the order never changes between refreshes.
+- **Why this order:** overdue promises come first because a missed call-back damages trust most. New leads come before warm ones because a fast response drives conversion. The cooldown stops one lead from blocking the top.
+
 ## Decisions
 - **No answer keeps a promised call-back.** It stays due until someone reaches the lead or sets a new time.
 - **Answered never downgrades a lead.** Interested and not interested stay as they are.

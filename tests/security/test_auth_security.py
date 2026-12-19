@@ -54,24 +54,25 @@ def test_every_api_route_requires_session(client):
     paths = {path for path, _ in find_api_routes(app.routes)}
     assert "/api/me" in paths
     assert "/api/login" in paths, "Scan did not look inside included routers"
+    assert {"/api/leads", "/api/leads/{lead_id}"} <= paths
     assert find_unprotected(client, app.routes) == []
 
 
 def test_route_scan_catches_unprotected_router():
     """Proves the scan works: a throwaway app with an unprotected nested router must be flagged."""
-    leads = APIRouter(prefix="/leads")
+    demo = APIRouter(prefix="/demo")
 
-    @leads.get("")
-    def list_leads():
+    @demo.get("")
+    def unprotected():
         return []
 
     parent = APIRouter()
-    parent.include_router(leads)
+    parent.include_router(demo)
     test_app = create_app()
     test_app.include_router(parent, prefix="/api")
 
     bad = find_unprotected(TestClient(test_app), test_app.routes)
-    assert bad == ["GET /api/leads returned 200"]
+    assert bad == ["GET /api/demo returned 200"]
 
 
 def test_wrong_pin_rejected(client):

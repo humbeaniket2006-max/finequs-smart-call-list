@@ -10,6 +10,8 @@ python -m venv .venv
 source .venv/bin/activate        # Windows: .venv\Scripts\activate
 pip install -r requirements-dev.txt
 cp .env.example .env             # fill in values
+python -m scripts.init_db        # create tables
+python -m scripts.seed           # WARNING: wipes leads and call logs, then adds 32 fictional leads
 uvicorn app.main:app --reload
 ```
 Open http://127.0.0.1:8000 and enter the PIN.
@@ -30,6 +32,9 @@ BASE_URL=http://127.0.0.1:8000 APP_PIN=xxxx python scripts/smoke_live.py
 | GEMINI_MODEL | Defaults to gemini-2.5-flash |
 | AI_MODE | `live` or `mock` |
 | APP_ENV | `local`, `test` or `production` |
+
+## Security
+- Row Level Security is on for `leads` and `call_logs` with no policies, and all access is revoked from Supabase's `anon` and `authenticated` roles, so Supabase's public API key cannot read or change the data.
 
 ## Known limitations
 - **Logout does not revoke the session on the server.** Sessions are signed cookies with no server-side record. Logging out clears the cookie in that browser, but a copied cookie keeps working until it expires (12 hours). Changing SESSION_SECRET ends all sessions at once.

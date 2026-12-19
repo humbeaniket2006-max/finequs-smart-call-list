@@ -59,7 +59,9 @@ def _exclusion(lead, latest_outcome: str | None, tomorrow: datetime) -> str | No
     if lead.follow_up_at and lead.follow_up_at >= tomorrow:
         day = lead.follow_up_at.astimezone(IST)
         return f"Scheduled for {day.day} {day:%b %Y}, {_clock(day)} IST"
-    if lead.attempt_count >= MAX_UNANSWERED and latest_outcome == "no_answer" and lead.interest is None:
+    unanswered = lead.attempt_count >= MAX_UNANSWERED and latest_outcome == "no_answer"
+    # A promised call-back is never dropped, however many attempts it takes.
+    if unanswered and lead.interest is None and lead.follow_up_at is None:
         return f"{MAX_UNANSWERED} unanswered attempts"
     return None
 
@@ -83,11 +85,17 @@ def _tier(lead, latest_outcome: str | None, now: datetime) -> tuple[int, str]:
 
 def _cool_down(lead, tier: int, reason: str, now: datetime) -> tuple[int, str]:
     """Move a lead we tried under 2 hours ago to the bottom, whatever its tier."""
-    if lead.last_contacted_at is None or now - lead.last_contacted_at >= COOLDOWN:
+    if lead.last_contacted_at is None:
+        return tier, reason
+    retry_at = lead.last_contacted_at + COOLDOWN
+    # "Call me in 30 minutes": a follow-up later than the last call ends the cooldown when it is
+    # due. One from before the last call was just tried, so the full cooldown applies.
+    if lead.follow_up_at and lead.follow_up_at > lead.last_contacted_at:
+        retry_at = min(retry_at, lead.follow_up_at)
+    if now >= retry_at:
         return tier, reason
     minutes = int((now - lead.last_contacted_at).total_seconds()) // 60
-    retry_at = _clock(lead.last_contacted_at + COOLDOWN)
-    return COOLING_DOWN, f"Tried {minutes} min ago, retry after {retry_at}. {reason}"
+    return COOLING_DOWN, f"Tried {minutes} min ago, retry after {_clock(retry_at)}. {reason}"
 
 
 def _sort_key(lead, tier: int) -> tuple:

@@ -50,8 +50,8 @@ BASE_URL=http://127.0.0.1:8000 APP_PIN=xxxx python scripts/smoke_live.py
 | 7 | Cold, or contacted with no next step | Tie-breaks |
 | 8 | Cooling down | Tie-breaks |
 
-- **Cooldown:** a lead tried in the last 2 hours moves to tier 8, whatever its tier was, then returns to its place.
-- **Excluded, with a reason:** opted out, not interested, follow-up scheduled after today, or 3 or more attempts with the last one unanswered and no interest recorded.
+- **Cooldown:** a lead tried in the last 2 hours moves to tier 8, whatever its tier was, then returns to its place. If the last call set a follow-up sooner than that, the cooldown ends when the follow-up is due, so "call me in 30 minutes" is not missed.
+- **Excluded, with a reason:** opted out, not interested, follow-up scheduled after today, or 3 or more attempts with the last one unanswered, no interest recorded and no follow-up set. A promised call-back is never dropped for being unanswered.
 - **Tie-breaks, in order:** fewer attempts, older last contact (never contacted first), higher loan amount, lower id. The id is unique, so the order never changes between refreshes.
 - **Why this order:** overdue promises come first because a missed call-back damages trust most. New leads come before warm ones because a fast response drives conversion. The cooldown stops one lead from blocking the top.
 

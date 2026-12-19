@@ -62,10 +62,13 @@ def main() -> int:
         if r.status_code == 404:
             print("SKIP  queue (endpoint not built yet)")
         elif r.status_code == 200:
-            items = r.json()
+            body = r.json()
+            items, excluded = body["queue"], body["excluded"]
             bad = [i for i in items if i.get("status") == "not_interested" or i.get("opted_out")]
             check("queue excludes not_interested/opted_out", not bad, f"{len(bad)} bad")
             check("queue items have reasons", all(i.get("reason") for i in items))
+            both = {i["id"] for i in items} & {i["id"] for i in excluded}
+            check("no lead is both queued and excluded", not both, f"{len(both)} in both")
 
         c.post("/api/logout")
 

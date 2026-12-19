@@ -113,6 +113,23 @@ def test_cooldown_then_return_to_tier_1():
     assert only(tried, now=NOW + timedelta(minutes=90)) == (1, "Call-back overdue by 4h 30m")
 
 
+def test_short_call_back_ends_the_cooldown_when_due():
+    """Spoke at 13:45, asked to be called in 30 minutes."""
+    due = NOW + timedelta(minutes=15)
+    promised = lead(1, follow_up_at=due, last_contacted_at=NOW - timedelta(minutes=15))
+    assert only(promised) == (8, "Tried 15 min ago, retry after 2:15 PM. Call-back due at 2:15 PM")
+    assert only(promised, now=due)[0] == 2
+    assert only(promised, now=due + timedelta(minutes=1)) == (1, "Call-back overdue by 1m")
+    # Tried again at 14:20 with no answer: now the promise is older than the last call.
+    again = lead(1, follow_up_at=due, last_contacted_at=NOW + timedelta(minutes=20))
+    assert only(again, now=NOW + timedelta(minutes=30))[0] == 8
+
+
+def test_promised_call_back_survives_three_no_answers():
+    promised = lead(1, interest=None, attempt_count=3, follow_up_at=NOW - timedelta(hours=5))
+    assert only(promised, outcomes={1: "no_answer"}) == (1, "Call-back overdue by 5h 0m")
+
+
 def test_no_answer_limit():
     two, three = lead(1, interest=None, attempt_count=2), lead(1, interest=None, attempt_count=3)
     assert only(two, outcomes={1: "no_answer"}) == (6, "No answer, attempt 2 of 3")

@@ -1,4 +1,4 @@
-"""Create the tables if they do not exist and block access through Supabase's public API.
+"""Create or upgrade the tables and block access through Supabase's public API.
 
 Safe to re-run: existing tables and data are left alone.
 Usage (from the repo root): python -m scripts.init_db
@@ -7,6 +7,12 @@ from sqlalchemy import text
 
 from app.db import get_engine
 from app.models import Base
+
+# create_all only creates missing tables, so columns added later need their own statements.
+UPGRADES = (
+    "ALTER TABLE public.call_logs ADD COLUMN IF NOT EXISTS client_request_id UUID",
+    "CREATE UNIQUE INDEX IF NOT EXISTS ux_call_logs_client_request_id ON public.call_logs (client_request_id)",
+)
 
 # Supabase can expose tables in the public schema over its own REST API, which would skip
 # our PIN. Row Level Security with no policies returns no rows to its API roles (anon,
@@ -23,7 +29,7 @@ LOCK_DOWN = (
 def main() -> None:
     with get_engine().begin() as conn:  # one transaction, so tables are never left half locked
         Base.metadata.create_all(conn)
-        for statement in LOCK_DOWN:
+        for statement in UPGRADES + LOCK_DOWN:
             conn.execute(text(statement))
     print("Tables ready and locked down:", ", ".join(Base.metadata.tables))
 

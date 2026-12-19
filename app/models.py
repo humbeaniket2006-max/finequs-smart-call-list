@@ -1,6 +1,7 @@
 """Database tables. See "Data model" in docs/SPEC.md. All timestamps are UTC."""
 from datetime import UTC, date, datetime
 from typing import ClassVar
+from uuid import UUID
 
 from sqlalchemy import CheckConstraint, Date, DateTime, ForeignKey, Index, String, Text
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
@@ -65,10 +66,14 @@ class CallLog(Base):
         one_of("ai_interest", INTERESTS),
         one_of("final_interest", INTERESTS),
         Index("ix_call_logs_lead_id_created_at", "lead_id", "created_at"),
+        # Same name as in scripts/init_db.py, which adds it to tables made before this column existed.
+        Index("ux_call_logs_client_request_id", "client_request_id", unique=True),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)
     lead_id: Mapped[int] = mapped_column(ForeignKey("leads.id"))
+    # Made by the browser for each call, so a retried save is recognised and not logged twice.
+    client_request_id: Mapped[UUID | None]
     outcome: Mapped[str] = mapped_column(String(20))
     notes: Mapped[str] = mapped_column(Text, default="")
     follow_up_at: Mapped[datetime | None]

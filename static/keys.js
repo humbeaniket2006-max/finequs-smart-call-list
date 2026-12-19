@@ -50,6 +50,7 @@ document.addEventListener("keydown", (event) => {
   if (key === "j") moveInQueue(1);
   else if (key === "k") moveInQueue(-1);
   else if (key === "?") $("help").togglePopover();
+  else if (key === "/") openSearch();
   else if (["1", "2", "3", "4"].includes(key)) chooseOutcome(OUTCOME_KEYS[key - 1]);
   else return;
   event.preventDefault(); // so "1" is not typed into the field that just got focus

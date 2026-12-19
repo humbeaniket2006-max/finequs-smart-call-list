@@ -20,7 +20,8 @@ def test_static_files_have_no_secrets():
         text = f.read_text(encoding="latin-1")  # reads any byte, so images are scanned too
         for pat in SECRET_PATTERNS:
             assert not pat.search(text), f"Possible secret in {f.name}"
-        assert "GEMINI" not in text.upper(), f"{f.name} references Gemini; AI calls must go through the server"
+        # The one allowed mention is the label shown while the server asks.
+        assert "GEMINI" not in text.upper().replace("ASKING GEMINI", ""), f"{f.name} references Gemini; AI calls must go through the server"
 
 
 def test_responses_do_not_leak_secrets(authed):

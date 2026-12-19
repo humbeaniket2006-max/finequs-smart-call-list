@@ -122,7 +122,7 @@ Every call keeps what the AI suggested and what the caller saved, and the histor
 I reviewed every change, made the product decisions and can explain the code.
 
 ### Testing
-- **168 automated tests:** 45 security, 18 ranking and 105 smoke. One security test finds every `/api` route and fails if a non-public one works without a session.
+- **183 automated tests:** 45 security, 18 ranking, 106 smoke and 14 in a real browser. The browser ones are skipped unless Playwright is installed. One security test finds every `/api` route and fails if a non-public one works without a session.
 - **`scripts/smoke_live.py`:** 11 of 11 checks passed on a local server using the real database.
 - **Demo checklist:** all items passed in a scripted Chromium run against Supabase, including an AI failure and a server killed during a save. The retry left exactly one call. Three leads were worked using only the keyboard, and Lighthouse accessibility scored 100.
 
@@ -176,6 +176,7 @@ Before a demo, run `python -m scripts.seed` locally with the same `DATABASE_URL`
 ## Tests
 ```bash
 pytest -q                        # no database or network needed
+pip install playwright && playwright install chromium   # optional, also runs tests/browser
 ruff check .
 bandit -r app -q
 BASE_URL=http://127.0.0.1:8000 APP_PIN=xxxx python scripts/smoke_live.py   # needs a running server

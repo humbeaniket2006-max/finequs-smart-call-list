@@ -83,9 +83,9 @@ function avatar(lead, size = "") {
   return node;
 }
 
-// Shows a short message that goes away by itself. Only for good news: errors stay next to the action.
-function showToast(text) {
-  const toast = el("p", "toast", null, icon("check"), el("span", "", text));
+// Shows a short message that goes away by itself. For good news and hints: errors stay next to the action.
+function showToast(text, symbol = "check", colour = "green") {
+  const toast = el("p", `toast ${colour}`, null, icon(symbol), el("span", "", text));
   $("toasts").append(toast);
   setTimeout(() => toast.classList.add("leaving"), 4000); // fades out in CSS
   setTimeout(() => toast.remove(), 4200);
@@ -114,8 +114,62 @@ function reducedMotion() {
   return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
+// Returns the animation, or nothing if motion is off.
 function animate(node, frames, options = {}) {
-  if (!reducedMotion()) node.animate(frames, { duration: 200, easing: "ease-out", fill: "backwards", ...options });
+  if (reducedMotion()) return null;
+  return node.animate(frames, { duration: 200, easing: "ease-out", fill: "backwards", ...options });
+}
+
+// Moves a group's highlight to the chosen option. CSS makes it slide. It only jumps, without
+// sliding, when it was not showing yet or when the layout itself changed size.
+function slideHighlight(group, resized = false) {
+  const glider = group.querySelector(".glider");
+  const chosen = group.querySelector('[aria-pressed="true"], :checked');
+  const option = chosen?.closest("button, label");
+  if (!option?.offsetWidth) { // nothing chosen, or the group is hidden
+    glider.classList.remove("shown");
+    glider.dataset.place = "";
+    return;
+  }
+  const { offsetLeft: x, offsetTop: y, offsetWidth: width, offsetHeight: height } = option;
+  const place = [x, y, width, height].join();
+  if (place === glider.dataset.place) return;
+  const jump = resized || !glider.classList.contains("shown");
+  if (jump) glider.style.transition = "none";
+  glider.dataset.place = place;
+  glider.dataset.value = chosen.value; // the CSS picks the outcome's colour from this
+  Object.assign(glider.style, { transform: `translate(${x}px, ${y}px)`, width: `${width}px`, height: `${height}px` });
+  if (jump) {
+    glider.getBoundingClientRect(); // makes the browser apply the jump before transitions come back
+    glider.style.transition = "";
+  }
+  glider.classList.add("shown");
+}
+
+for (const group of document.querySelectorAll(".tabs, .segments, .outcomes")) {
+  group.prepend(el("span", "glider"));
+  new ResizeObserver(() => slideHighlight(group, true)).observe(group); // also runs when it stops being hidden
+}
+
+// Each skeleton lies on top of the place its content will take. The content is drawn underneath and
+// the skeleton fades off it, so nothing moves and no text is ever half transparent.
+function showSkeleton(id) {
+  for (const fade of $(id).getAnimations()) fade.cancel();
+  $(id).hidden = false;
+}
+
+function fadeSkeleton(id) {
+  const layer = $(id);
+  if (layer.hidden || layer.getAnimations().length) return; // gone, or already fading
+  const fade = animate(layer, [{ opacity: 1 }, { opacity: 0 }], { fill: "forwards" });
+  if (!fade) {
+    layer.hidden = true;
+    return;
+  }
+  fade.onfinish = () => {
+    layer.hidden = true;
+    fade.cancel(); // back to full opacity for next time
+  };
 }
 
 // Counts a number up or down to its new value.
@@ -309,6 +363,8 @@ function renderQueue({ queue, excluded }) {
   if (!queue.length) $("queue").append(el("p", "empty", "Queue clear."));
   renderStats();
   $("queue").removeAttribute("aria-busy");
+  $("not-in-queue").hidden = false;
+  fadeSkeleton("queue-skeleton");
   $("excluded-title").textContent = `Not in queue (${excluded.length})`;
   $("excluded").replaceChildren(...excluded.map((item) => el("li", "", null,
     leadButton(item, "", avatar(item, "small"), el("span", "cut", item.name), el("span", "muted", item.reason)))));
@@ -394,6 +450,7 @@ function renderLeads() {
     && (!status || (lead.opted_out ? "opted_out" : lead.status) === status)).sort(compareLeads);
   $("leads-body").replaceChildren(...shown.map(leadRow));
   $("leads-body").removeAttribute("aria-busy");
+  if (queueLoaded) fadeSkeleton("leads-skeleton"); // a search can run before the list has arrived
   $("leads-count").textContent = `${shown.length} of ${allLeads.length}`;
   $("no-leads").hidden = shown.length > 0;
 }
@@ -427,6 +484,8 @@ async function refreshLists() {
     if (!queueLoaded) { // first load: stop the loading placeholders
       $("queue").replaceChildren(el("p", "empty", "Not loaded"));
       $("leads-body").replaceChildren();
+      fadeSkeleton("queue-skeleton");
+      fadeSkeleton("leads-skeleton");
       if (!currentLead) showLeadPart("lead-empty", "Not loaded");
     }
   }
@@ -448,6 +507,23 @@ $("show-queue").addEventListener("click", () => goTo(""));
 $("show-leads").addEventListener("click", () => goTo("#leads"));
 $("tab-lead").addEventListener("click", () => goTo(lastLeadId ? `#lead-${lastLeadId}` : ""));
 $("tab-leads").addEventListener("click", () => goTo("#leads"));
+
+// On phones the search is an icon that opens into a field. Wider screens always show the field.
+function showSearch(open) {
+  document.querySelector(".search").classList.toggle("open", open);
+  $("search-open").setAttribute("aria-expanded", open);
+}
+
+function openSearch() {
+  if (!document.querySelector(".topbar").offsetWidth) return; // an open lead hides the bar on phones
+  showSearch(true);
+  $("search").focus();
+  $("search").select();
+}
+
+$("search-open").addEventListener("click", openSearch);
+$("search").addEventListener("focus", () => showSearch(true));
+$("search").addEventListener("blur", () => showSearch(Boolean($("search").value)));
 $("search").addEventListener("input", () => {
   renderLeads();
   if (document.body.dataset.view !== "leads") goTo("#leads"); // the results are in this table
@@ -458,6 +534,14 @@ $("status-filter").addEventListener("change", renderLeads);
 for (const button of document.querySelectorAll("[data-sort]")) {
   button.addEventListener("click", () => sortBy(button.dataset.sort));
 }
+// The shortcuts list grows out of the "?" button and shrinks back into it. The list is centred on the
+// screen, so the button's distance from the middle of the screen is its distance from the list's centre.
+$("help").addEventListener("beforetoggle", () => {
+  const from = $("help-button").getBoundingClientRect();
+  const x = from.width ? from.left + from.width / 2 - window.innerWidth / 2 : 0; // no width: hidden on a phone
+  const y = from.width ? from.top + from.height / 2 - window.innerHeight / 2 : 0;
+  $("help").style.transformOrigin = `calc(50% + ${x}px) calc(50% + ${y}px)`;
+});
 $("logout").addEventListener("click", async () => {
   setBusy($("logout"), "Logging out…");
   try {

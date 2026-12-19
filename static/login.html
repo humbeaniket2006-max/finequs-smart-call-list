@@ -12,12 +12,12 @@
 <body class="login">
   <main>
     <form id="login-form" class="card" autocomplete="off">
-      <img src="/static/logo.svg" alt="" width="40" height="40">
+      <img src="/static/logo.svg" alt="" width="64" height="64">
       <h1>Smart Call List</h1>
       <p class="muted">Sign in with your team PIN</p>
       <label for="pin">PIN</label>
       <input id="pin" name="pin" type="password" inputmode="numeric" maxlength="64" required autofocus>
-      <button id="sign-in" class="primary" type="submit">Sign in</button>
+      <button id="sign-in" class="primary" type="submit"><span class="label">Sign in</span><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#next"/></svg></button>
       <p id="login-error" class="error" role="alert"></p>
     </form>
   </main>

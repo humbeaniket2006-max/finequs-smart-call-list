@@ -4,11 +4,12 @@ document.getElementById("login-form").addEventListener("submit", async (e) => {
   e.preventDefault();
   const err = document.getElementById("login-error");
   const button = document.getElementById("sign-in");
+  const label = button.querySelector(".label");
   const pin = document.getElementById("pin");
   err.textContent = "";
   button.disabled = true;
   button.classList.add("busy");
-  button.textContent = "Signing in…";
+  label.textContent = "Signing in…";
   try {
     const res = await fetch("/api/login", {
       method: "POST",
@@ -27,6 +28,6 @@ document.getElementById("login-form").addEventListener("submit", async (e) => {
   }
   button.disabled = false;
   button.classList.remove("busy");
-  button.textContent = "Sign in";
+  label.textContent = "Sign in";
   pin.select();
 });

@@ -86,14 +86,21 @@ def create_app() -> FastAPI:
         # Browsers ask for this path by themselves. An SVG is fine if it has the right type.
         return FileResponse(STATIC_DIR / "favicon.svg", media_type="image/svg+xml")
 
+    @app.get("/static/fonts/{name}")
+    def font_file(name: str):
+        return plain_file(STATIC_DIR / "fonts", name)
+
     @app.get("/static/{name}")
     def static_file(name: str):
-        # Only serve plain filenames from static/, no path traversal.
+        return plain_file(STATIC_DIR, name)
+
+    def plain_file(folder: Path, name: str):
+        # Only serve plain filenames from this folder, no path traversal.
         # fullmatch also rejects a trailing newline, which "$" would allow.
         if not STATIC_NAME.fullmatch(name):
             raise HTTPException(status_code=404, detail="Not found")
-        path = (STATIC_DIR / name).resolve()
-        if path.parent != STATIC_DIR or not path.is_file():
+        path = (folder / name).resolve()
+        if path.parent != folder or not path.is_file():
             return RedirectResponse("/", status_code=303)
         return FileResponse(path)
 

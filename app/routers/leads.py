@@ -1,6 +1,7 @@
 """Read-only lead endpoints. Included in app/main.py with require_session."""
 from datetime import UTC, date, datetime
 from typing import Annotated
+from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import AfterValidator, BaseModel, ConfigDict
@@ -44,6 +45,7 @@ class CallLogOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: int
+    client_request_id: UUID | None
     outcome: str
     notes: str
     follow_up_at: UtcDatetime | None

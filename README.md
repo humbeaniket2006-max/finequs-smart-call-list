@@ -30,7 +30,7 @@ BASE_URL=http://127.0.0.1:8000 APP_PIN=xxxx python scripts/smoke_live.py
 | DATABASE_URL | Supabase Postgres session pooler URL |
 | GEMINI_API_KEY | Gemini API key (server only) |
 | GEMINI_MODEL | Defaults to gemini-3.5-flash-lite |
-| AI_MODE | `live` or `mock` |
+| AI_MODE | `live`, `mock` (labelled MOCK AI) or `fail` (always errors, to show the failure path) |
 | APP_ENV | `local`, `test` or `production` |
 
 ## Security

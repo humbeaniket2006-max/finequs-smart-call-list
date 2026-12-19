@@ -8,6 +8,7 @@ from google.genai import errors
 from app.ai import base, get_provider
 from app.ai.base import AIProvider, ProviderFailure, today_ist
 from app.ai.gemini import GeminiProvider, build_prompt
+from app.config import get_settings
 from app.main import app
 from app.routers.ai import follow_up_for
 from tests.security.test_auth_security import find_api_routes
@@ -167,6 +168,17 @@ def test_short_notes_skip_the_provider(authed, notes):
         assert body["note"] == "Not enough detail in notes"
         assert set(body["suggestion"].values()) == {None}
     assert fake.calls == 0
+
+
+def test_fail_mode_keeps_notes_and_allows_manual_review(authed):
+    fail = get_settings().model_copy(update={"AI_MODE": "fail"})
+    app.dependency_overrides[get_settings] = lambda: fail
+    lead_id, call_id = new_call(authed)
+    assert suggest(authed, call_id).json() == {"ai_status": "failed", "error": "provider_error"}
+    assert review(authed, call_id, final_summary="Typed by hand").status_code == 200
+    _, call = saved(authed, lead_id)
+    assert (call["notes"], call["ai_status"], call["ai_provider"]) == (NOTES, "failed", None)
+    assert call["final_summary"] == "Typed by hand"
 
 
 # --- Gemini specifics, with the SDK call replaced ---

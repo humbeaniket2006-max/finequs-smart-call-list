@@ -29,7 +29,7 @@ BASE_URL=http://127.0.0.1:8000 APP_PIN=xxxx python scripts/smoke_live.py
 | SESSION_SECRET | Signs the session cookie (32+ chars) |
 | DATABASE_URL | Supabase Postgres session pooler URL |
 | GEMINI_API_KEY | Gemini API key (server only) |
-| GEMINI_MODEL | Defaults to gemini-2.5-flash |
+| GEMINI_MODEL | Defaults to gemini-3.5-flash-lite |
 | AI_MODE | `live` or `mock` |
 | APP_ENV | `local`, `test` or `production` |
 
@@ -41,6 +41,7 @@ BASE_URL=http://127.0.0.1:8000 APP_PIN=xxxx python scripts/smoke_live.py
 - **Answered never downgrades a lead.** Interested and not interested stay as they are.
 - **Call back revives a not-interested lead,** because they agreed to another call.
 - **Opted-out leads cannot be logged.** The API refuses the call.
+- **A review keeps a time already promised for that day.** Otherwise the follow-up is 10:00 IST, or about an hour from now if 10:00 has passed.
 
 ## Known limitations
 - **Logout does not revoke the session on the server.** Sessions are signed cookies with no server-side record. Logging out clears the cookie in that browser, but a copied cookie keeps working until it expires (12 hours). Changing SESSION_SECRET ends all sessions at once.

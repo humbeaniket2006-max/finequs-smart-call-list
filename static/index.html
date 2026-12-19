@@ -3,38 +3,66 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="See who to call next, log each call and keep every note.">
   <title>Smart Call List</title>
+  <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/static/style.css">
 </head>
-<body>
+<body class="app">
   <header class="topbar">
     <h1>Smart Call List</h1>
     <p id="counts" class="muted"></p>
+    <div class="search" role="search">
+      <label for="search" class="visually-hidden">Search leads by name</label>
+      <svg class="icon" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 12A5 5 0 1 0 7 2a5 5 0 0 0 0 10ZM10.7 10.7 14 14"/></svg>
+      <input id="search" type="search" placeholder="Search leads" autocomplete="off">
+    </div>
     <div class="actions">
-      <button id="refresh" type="button">Refresh</button>
-      <button id="logout" type="button">Log out</button>
+      <button id="help-button" class="ghost" type="button" popovertarget="help" aria-label="Shortcuts"><svg class="icon" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 14.5a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13ZM6.2 6.2a1.9 1.9 0 1 1 2.7 1.7c-.6.3-.9.7-.9 1.3M8 11.4v.1"/></svg><span>Shortcuts</span></button>
+      <button id="refresh" class="ghost" type="button">Refresh</button>
+      <button id="logout" class="ghost" type="button">Log out</button>
     </div>
   </header>
-  <p id="page-status" class="page-status" role="status"></p>
+
+  <div id="help" class="help" popover role="dialog" aria-labelledby="help-title">
+    <h2 id="help-title">Keyboard shortcuts</h2>
+    <dl>
+      <div><dt><kbd>J</kbd> <kbd>K</kbd></dt><dd>Move down or up the queue</dd></div>
+      <div><dt><kbd>Enter</kbd></dt><dd>Open the selected lead</dd></div>
+      <div><dt><kbd>1</kbd> to <kbd>4</kbd></dt><dd>Choose the call outcome</dd></div>
+      <div><dt><kbd>Ctrl</kbd> or <kbd>Cmd</kbd> + <kbd>Enter</kbd></dt><dd>Save the call, then save the review and open the next lead</dd></div>
+      <div><dt><kbd>Esc</kbd></dt><dd>Close the lead. Your draft is kept</dd></div>
+      <div><dt><kbd>?</kbd></dt><dd>Show this help</dd></div>
+    </dl>
+    <p class="muted">Letters and numbers are ignored while you type in a text field.</p>
+    <button class="secondary" type="button" popovertarget="help" popovertargetaction="hide"><svg class="icon" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4 4 8 8M12 4l-8 8"/></svg>Close</button>
+  </div>
+
+  <p id="page-status" class="page-status" role="alert"></p>
+
+  <!-- Phones show one list at a time. Hidden by CSS on wider screens. -->
+  <div class="segments" role="group" aria-label="List to show">
+    <button id="show-queue" type="button" aria-pressed="true">Call next</button>
+    <button id="show-leads" type="button" aria-pressed="false">All leads</button>
+  </div>
 
   <main>
-    <section id="call-next" aria-labelledby="queue-title">
+    <section id="call-next" class="panel" aria-labelledby="queue-title">
       <h2 id="queue-title">Call next</h2>
-      <ol id="queue" class="queue"></ol>
+      <ol id="queue" class="queue" aria-busy="true">
+        <li class="skeleton tall"></li><li class="skeleton tall"></li><li class="skeleton tall"></li>
+        <li class="skeleton tall"></li><li class="skeleton tall"></li><li class="skeleton tall"></li>
+      </ol>
       <details>
         <summary id="excluded-title">Not in queue</summary>
         <ul id="excluded" class="excluded"></ul>
       </details>
     </section>
 
-    <section id="leads" aria-labelledby="leads-title">
-      <h2 id="leads-title">All leads</h2>
-      <div class="filters">
-        <div>
-          <label for="search">Search by name</label>
-          <input id="search" type="search" autocomplete="off">
-        </div>
-        <div>
+    <section id="leads" class="panel" aria-labelledby="leads-title">
+      <div class="panel-head">
+        <h2 id="leads-title">All leads</h2>
+        <div class="filter">
           <label for="status-filter">Status</label>
           <select id="status-filter">
             <option value="">All</option>
@@ -46,83 +74,125 @@
           </select>
         </div>
       </div>
-      <table>
+      <table class="leads-table">
         <thead>
           <tr>
             <th scope="col">Name</th><th scope="col">Phone</th><th scope="col">Amount</th><th scope="col">Source</th>
             <th scope="col">Status</th><th scope="col">Interest</th><th scope="col">Follow-up</th>
           </tr>
         </thead>
-        <tbody id="leads-body"></tbody>
+        <tbody id="leads-body" aria-busy="true">
+          <tr><td colspan="7"><div class="skeleton"></div></td></tr>
+          <tr><td colspan="7"><div class="skeleton"></div></td></tr>
+          <tr><td colspan="7"><div class="skeleton"></div></td></tr>
+          <tr><td colspan="7"><div class="skeleton"></div></td></tr>
+          <tr><td colspan="7"><div class="skeleton"></div></td></tr>
+        </tbody>
       </table>
-      <p id="no-leads" class="muted" hidden>No leads match.</p>
+      <p id="no-leads" class="empty" hidden>No leads match</p>
     </section>
 
-    <section id="lead" aria-labelledby="lead-name" hidden>
-      <button id="back" type="button">&larr; Back to all leads</button>
-      <h2 id="lead-name" tabindex="-1"></h2>
-      <p id="lead-banner" class="banner" hidden></p>
-      <dl id="lead-details" class="details"></dl>
+    <section id="lead" class="panel" aria-label="Lead" hidden>
+      <div class="lead-nav">
+        <button id="back" class="ghost" type="button"><svg class="icon" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.5 3.5 5 8l4.5 4.5"/></svg>Back <kbd aria-hidden="true">Esc</kbd></button>
+        <p id="crumb" class="crumb"></p>
+        <button id="next-lead" class="secondary" type="button">Next lead</button>
+      </div>
 
-      <form id="log-form" class="block">
-        <h3>Log a call</h3>
-        <p id="draft-notice" class="notice" role="status"></p>
-        <fieldset id="log-fields" class="plain">
-          <fieldset class="plain">
-            <legend>Outcome</legend>
-            <div class="outcomes">
-              <label><input type="radio" name="outcome" value="answered" required><span>Answered</span></label>
-              <label><input type="radio" name="outcome" value="no_answer"><span>No answer</span></label>
-              <label><input type="radio" name="outcome" value="call_back"><span>Call back</span></label>
-              <label><input type="radio" name="outcome" value="not_interested"><span>Not interested</span></label>
+      <div id="lead-skeleton" hidden>
+        <div class="skeleton tall"></div><div class="skeleton tall"></div><div class="skeleton tall"></div>
+      </div>
+
+      <div id="lead-content">
+        <div class="summary">
+          <div class="summary-head">
+            <h2 id="lead-name" tabindex="-1"></h2>
+            <span id="lead-status" class="badge"></span>
+            <span id="lead-interest" class="badge"></span>
+            <span id="lead-draft" class="badge draft" hidden>Unsaved draft</span>
+          </div>
+          <dl id="lead-details" class="details"></dl>
+          <p id="lead-banner" class="banner" hidden></p>
+        </div>
+
+        <form id="log-form" class="block">
+          <h3>Log call</h3>
+          <p id="draft-notice" class="notice" role="status"></p>
+          <fieldset id="log-fields" class="plain">
+            <fieldset class="plain">
+              <legend>Outcome</legend>
+              <div class="outcomes">
+                <label><input type="radio" name="outcome" value="answered" required><span>Answered <kbd aria-hidden="true">1</kbd></span></label>
+                <label><input type="radio" name="outcome" value="no_answer"><span>No answer <kbd aria-hidden="true">2</kbd></span></label>
+                <label><input type="radio" name="outcome" value="call_back"><span>Call back <kbd aria-hidden="true">3</kbd></span></label>
+                <label><input type="radio" name="outcome" value="not_interested"><span>Not interested <kbd aria-hidden="true">4</kbd></span></label>
+              </div>
+            </fieldset>
+            <div id="follow-up-row" hidden>
+              <label for="follow-up">Call back at (IST)</label>
+              <input id="follow-up" type="datetime-local">
+            </div>
+            <label for="notes">Notes</label>
+            <textarea id="notes" rows="4" maxlength="4000"></textarea>
+            <div class="save-bar">
+              <button id="save-call" class="primary" type="submit">Save call</button>
+              <button id="save-next" class="secondary" type="submit">Save &amp; next</button>
             </div>
           </fieldset>
-          <div id="follow-up-row" hidden>
-            <label for="follow-up">Call back at (IST)</label>
-            <input id="follow-up" type="datetime-local">
+          <p id="log-error" class="error" role="alert"></p>
+        </form>
+
+        <form id="review-form" class="block review" hidden>
+          <div class="review-head">
+            <h3 id="review-title" tabindex="-1">Review call</h3>
+            <span id="ai-badge" class="badge ai" hidden></span>
           </div>
-          <label for="notes">Notes</label>
-          <textarea id="notes" rows="4" maxlength="4000"></textarea>
-          <button id="save-call" type="submit">Save call</button>
-        </fieldset>
-        <p id="log-error" class="error" role="alert"></p>
-      </form>
+          <p id="review-notes" class="muted"></p>
+          <button id="get-ai" class="secondary" type="button">Get AI suggestion</button>
+          <p id="ai-message" class="notice" role="status"></p>
 
-      <form id="review-form" class="block" hidden>
-        <h3 id="review-title" tabindex="-1">Review this call</h3>
-        <p id="review-notes" class="muted"></p>
-        <div class="actions">
-          <button id="get-ai" type="button">Get AI suggestion</button>
-          <span id="ai-badge" class="badge" hidden></span>
-        </div>
-        <p id="ai-message" class="notice" role="status"></p>
-        <label for="final-summary">Summary</label>
-        <input id="final-summary" type="text" maxlength="500">
-        <label for="final-interest">Interest</label>
-        <select id="final-interest">
-          <option value="">Not set</option>
-          <option value="hot">Hot</option>
-          <option value="warm">Warm</option>
-          <option value="cold">Cold</option>
-        </select>
-        <label for="final-next-action">Next action</label>
-        <input id="final-next-action" type="text" maxlength="500">
-        <label for="final-next-date">Next date</label>
-        <input id="final-next-date" type="date">
-        <div class="actions">
-          <button id="save-review" type="submit">Save review</button>
-          <button id="skip-review" type="button">Skip</button>
-        </div>
-        <p id="review-error" class="error" role="alert"></p>
-      </form>
+          <label for="final-summary">Summary</label>
+          <input id="final-summary" type="text" maxlength="500">
+          <p id="final-summary-ai" class="ai-hint" hidden></p>
+          <div class="pair">
+            <div>
+              <label for="final-interest">Interest</label>
+              <select id="final-interest">
+                <option value="">Not set</option>
+                <option value="hot">Hot</option>
+                <option value="warm">Warm</option>
+                <option value="cold">Cold</option>
+              </select>
+              <p id="final-interest-ai" class="ai-hint" hidden></p>
+            </div>
+            <div>
+              <label for="final-next-date">Next date</label>
+              <input id="final-next-date" type="date">
+              <p id="final-next-date-ai" class="ai-hint" hidden></p>
+            </div>
+          </div>
+          <label for="final-next-action">Next action</label>
+          <input id="final-next-action" type="text" maxlength="500">
+          <p id="final-next-action-ai" class="ai-hint" hidden></p>
 
-      <div class="block">
-        <h3>Call history</h3>
-        <ol id="history" class="history"></ol>
+          <div class="save-bar">
+            <button id="review-next" class="primary" type="submit">Save &amp; next</button>
+            <button id="save-review" class="secondary" type="submit">Save review</button>
+            <button id="skip-review" class="ghost" type="button">Skip</button>
+          </div>
+          <p id="review-error" class="error" role="alert"></p>
+        </form>
+
+        <div class="block">
+          <h3>Call history</h3>
+          <ol id="history" class="timeline"></ol>
+        </div>
       </div>
     </section>
   </main>
+  <div id="toasts" class="toasts" role="status"></div>
   <script src="/static/app.js"></script>
   <script src="/static/lead.js"></script>
+  <script src="/static/keys.js"></script>
 </body>
 </html>

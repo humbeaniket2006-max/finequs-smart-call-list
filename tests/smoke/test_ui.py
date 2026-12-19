@@ -16,6 +16,13 @@ def test_every_referenced_static_file_is_served(authed, path):
         assert authed.get(file).status_code == 200, file
 
 
+def test_favicon_is_served_without_login(client):
+    r = client.get("/favicon.ico")
+    assert r.status_code == 200
+    assert r.headers["content-type"] == "image/svg+xml"
+    assert client.get("/static/favicon.svg").text == r.text
+
+
 def test_pages_follow_the_csp():
     """Inline scripts, styles and handlers would be blocked by the browser without any error in tests."""
     for page in STATIC.glob("*.html"):

@@ -34,6 +34,10 @@ All leads are fictional.
 
 <img src="docs/screenshots/ai-failure.png" alt="AI unavailable message above an empty, editable review form" width="560">
 
+**Keyboard shortcuts.** A caller can open, log, review and move to the next lead without a mouse.
+
+![Keyboard shortcuts panel over the call list](docs/screenshots/keyboard-help.png)
+
 **On a phone.**
 
 <img src="docs/screenshots/mobile.png" alt="Call-next queue on a 390px wide screen" width="280">
@@ -116,9 +120,9 @@ Every call keeps what the AI suggested and what the caller saved, and the histor
 I reviewed every change, made the product decisions and can explain the code.
 
 ### Testing
-- **163 automated tests:** 45 security, 18 ranking and 100 smoke. One security test finds every `/api` route and fails if a non-public one works without a session.
+- **165 automated tests:** 45 security, 18 ranking and 102 smoke. One security test finds every `/api` route and fails if a non-public one works without a session.
 - **`scripts/smoke_live.py`:** 11 of 11 checks passed on a local server using the real database.
-- **Demo checklist:** all items passed in a scripted Chromium run against Supabase, including an AI failure and a server killed during a save. The retry left exactly one call.
+- **Demo checklist:** all items passed in a scripted Chromium run against Supabase, including an AI failure and a server killed during a save. The retry left exactly one call. Three leads were worked using only the keyboard, and Lighthouse accessibility scored 100.
 
 ### Known limitations
 - Seed dates are set when the script runs, so "due today" goes stale until I seed again.

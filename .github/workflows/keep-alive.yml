@@ -4,7 +4,7 @@ name: Keep alive
 
 on:
   schedule:
-    - cron: "*/10 * * * *" # best effort: GitHub can start scheduled runs late
+    - cron: "*/10 * * * *" # best effort: GitHub can start scheduled runs hours late
   workflow_dispatch:
 
 permissions:
@@ -18,4 +18,6 @@ jobs:
       - name: Call the health check
         env:
           URL: ${{ vars.RENDER_URL || 'https://finequs-call-list.onrender.com' }}
-        run: curl -fsS --retry 3 --retry-delay 10 --max-time 90 "${URL}/api/health"
+        # -D prints the response headers. x-render-routing says why Render returned an error:
+        # "no-deploy" is Render's own 502, sent without reaching the app. Retrying does not clear it.
+        run: curl -fsS --retry 3 --retry-delay 10 --max-time 90 -D /dev/stderr "${URL}/api/health"

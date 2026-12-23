@@ -175,7 +175,7 @@ The app runs on Render's free tier from `render.yaml`.
 
 Before a demo, run `python -m scripts.seed` locally with the same `DATABASE_URL`. This wipes all leads and call logs first.
 
-**Keep-alive:** the free tier sleeps after 15 minutes without traffic, so `.github/workflows/keep-alive.yml` calls `/api/health` every 10 minutes. GitHub's schedule is best effort and can run several minutes late, so the app may still sleep sometimes. I will disable it after the review period.
+**Keep-alive:** the free tier sleeps after 15 minutes without traffic, so `.github/workflows/keep-alive.yml` calls `/api/health` every 10 minutes. GitHub's schedule is best effort and has run hours late in practice, so the app still sleeps between runs. Each run retries for up to 4 minutes to give a sleeping instance time to wake. I will disable it after the review period.
 
 ## Tests
 ```bash

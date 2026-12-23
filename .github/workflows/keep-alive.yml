@@ -20,6 +20,7 @@ jobs:
           URL: ${{ vars.RENDER_URL || 'https://finequs-call-list.onrender.com' }}
         # A sleeping instance takes about a minute to wake and can return 502 until then,
         # so keep retrying every 15 seconds for up to 4 minutes.
+        # -D prints the response headers: x-render-routing says why Render returned an error.
         run: >-
           curl -fsS --retry 15 --retry-delay 15 --retry-max-time 240
-          --retry-all-errors --max-time 90 "${URL}/api/health"
+          --retry-all-errors --max-time 90 -D /dev/stderr "${URL}/api/health"
